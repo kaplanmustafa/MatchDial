@@ -52,5 +52,6 @@ jobs:
             echo "::error::Missing GitHub Secret EXPO_TOKEN (see SETUP_TR.md)"
             exit 1
           fi
+          npm install --no-audit --no-fund
           eas init --account carcrumbs-team --non-interactive
           eas workflow:run .eas/workflows/release-ios.yml --non-interactive
