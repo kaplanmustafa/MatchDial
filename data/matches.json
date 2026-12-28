@@ -1,10 +1,11 @@
 {
   "updatedAt": "2026-12-28T13:30:00Z",
   "season": "2026-2027",
-  "sourceNote": "Seed data for MatchDial. Automatically updated via GitHub Actions.",
+  "sourceNote": "Seed data — automatically updated via GitHub Actions",
   "matches": [
     {
       "id": "sl-2026-18-gs-fb",
+      "sport": "football",
       "league": "super_lig",
       "matchday": "18",
       "homeTeam": {
@@ -23,11 +24,11 @@
       "channel": "beIN Sports 1",
       "isFreeToAir": false,
       "stadium": "RAMS Park",
-      "status": "scheduled",
-      "sport": "football"
+      "status": "scheduled"
     },
     {
       "id": "sl-2026-18-bjk-ts",
+      "sport": "football",
       "league": "super_lig",
       "matchday": "18",
       "homeTeam": {
@@ -46,11 +47,11 @@
       "channel": "beIN Sports 1",
       "isFreeToAir": false,
       "stadium": "Tüpraş Stadyumu",
-      "status": "scheduled",
-      "sport": "football"
+      "status": "scheduled"
     },
     {
       "id": "ucl-2027-07-gs-rma",
+      "sport": "football",
       "league": "champions_league",
       "matchday": "MD 7",
       "homeTeam": {
@@ -69,11 +70,11 @@
       "channel": "TRT 1",
       "isFreeToAir": true,
       "stadium": "RAMS Park",
-      "status": "scheduled",
-      "sport": "football"
+      "status": "scheduled"
     },
     {
       "id": "uel-2027-07-fb-rom",
+      "sport": "football",
       "league": "europa_league",
       "matchday": "MD 7",
       "homeTeam": {
@@ -92,31 +93,7 @@
       "channel": "tabii spor",
       "isFreeToAir": false,
       "stadium": "Ülker Stadyumu",
-      "status": "scheduled",
-      "sport": "football"
-    },
-    {
-      "id": "uecl-2027-07-bas-fio",
-      "league": "conference_league",
-      "matchday": "Play-off",
-      "homeTeam": {
-        "id": "basaksehir",
-        "name": "İstanbul Başakşehir",
-        "shortName": "IBFK",
-        "country": "TR"
-      },
-      "awayTeam": {
-        "id": "fiorentina",
-        "name": "Fiorentina",
-        "shortName": "FIO",
-        "country": "IT"
-      },
-      "kickoffUTC": "2027-01-22T20:00:00Z",
-      "channel": "tabii spor",
-      "isFreeToAir": false,
-      "stadium": "Başakşehir Fatih Terim",
-      "status": "scheduled",
-      "sport": "football"
+      "status": "scheduled"
     }
   ]
 }

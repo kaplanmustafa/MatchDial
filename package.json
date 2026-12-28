@@ -1,0 +1,29 @@
+{
+  "name": "matchdial",
+  "version": "1.0.0",
+  "private": true,
+  "main": "expo/AppEntry.js",
+  "scripts": {
+    "start": "expo start",
+    "ios": "expo run:ios",
+    "android": "expo run:android",
+    "typecheck": "tsc --noEmit",
+    "validate:data": "python3 -c \"import json; d=json.load(open('data/matches.json')); assert 'matches' in d and len(d['matches']) > 0; print('OK', len(d['matches']), 'matches')\"",
+    "validate:scripts": "python3 -m py_compile scripts/update_matches.py",
+    "check": "npm run typecheck && npm run validate:data && npm run validate:scripts"
+  },
+  "dependencies": {
+    "expo": "~53.0.0",
+    "expo-status-bar": "~2.2.3",
+    "expo-localization": "~16.1.6",
+    "@react-native-async-storage/async-storage": "2.1.2",
+    "react": "19.0.0",
+    "react-native": "0.79.2",
+    "react-native-safe-area-context": "5.4.0",
+    "@bacons/apple-targets": "^3.0.5"
+  },
+  "devDependencies": {
+    "@types/react": "~19.0.10",
+    "typescript": "~5.8.3"
+  }
+}

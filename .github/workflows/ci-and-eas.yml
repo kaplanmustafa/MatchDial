@@ -1,0 +1,55 @@
+name: Check Code & Trigger Expo EAS
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "data/**"
+      - "scripts/**"
+      - "*.md"
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  check:
+    name: Verify TypeScript, Data & Scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run checks
+        run: npm run check
+
+  trigger-eas:
+    name: Build & Submit via Expo EAS (TestFlight)
+    needs: [check]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Run EAS Workflow (Build iOS + Submit to TestFlight)
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Missing GitHub Secret EXPO_TOKEN (see SETUP_TR.md)"
+            exit 1
+          fi
+          eas workflow:run .eas/workflows/release-ios.yml --non-interactive
