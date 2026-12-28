@@ -1,0 +1,122 @@
+{
+  "updatedAt": "2026-12-28T13:30:00Z",
+  "season": "2026-2027",
+  "sourceNote": "Seed data for MatchDial. Automatically updated via GitHub Actions.",
+  "matches": [
+    {
+      "id": "sl-2026-18-gs-fb",
+      "league": "super_lig",
+      "matchday": "18",
+      "homeTeam": {
+        "id": "galatasaray",
+        "name": "Galatasaray",
+        "shortName": "GS",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "fenerbahce",
+        "name": "Fenerbahçe",
+        "shortName": "FB",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-03T17:00:00Z",
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "stadium": "RAMS Park",
+      "status": "scheduled",
+      "sport": "football"
+    },
+    {
+      "id": "sl-2026-18-bjk-ts",
+      "league": "super_lig",
+      "matchday": "18",
+      "homeTeam": {
+        "id": "besiktas",
+        "name": "Beşiktaş",
+        "shortName": "BJK",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "trabzonspor",
+        "name": "Trabzonspor",
+        "shortName": "TS",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-04T17:00:00Z",
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "stadium": "Tüpraş Stadyumu",
+      "status": "scheduled",
+      "sport": "football"
+    },
+    {
+      "id": "ucl-2027-07-gs-rma",
+      "league": "champions_league",
+      "matchday": "MD 7",
+      "homeTeam": {
+        "id": "galatasaray",
+        "name": "Galatasaray",
+        "shortName": "GS",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "real-madrid",
+        "name": "Real Madrid",
+        "shortName": "RMA",
+        "country": "ES"
+      },
+      "kickoffUTC": "2027-01-19T20:00:00Z",
+      "channel": "TRT 1",
+      "isFreeToAir": true,
+      "stadium": "RAMS Park",
+      "status": "scheduled",
+      "sport": "football"
+    },
+    {
+      "id": "uel-2027-07-fb-rom",
+      "league": "europa_league",
+      "matchday": "MD 7",
+      "homeTeam": {
+        "id": "fenerbahce",
+        "name": "Fenerbahçe",
+        "shortName": "FB",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "roma",
+        "name": "AS Roma",
+        "shortName": "ROM",
+        "country": "IT"
+      },
+      "kickoffUTC": "2027-01-21T17:45:00Z",
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "stadium": "Ülker Stadyumu",
+      "status": "scheduled",
+      "sport": "football"
+    },
+    {
+      "id": "uecl-2027-07-bas-fio",
+      "league": "conference_league",
+      "matchday": "Play-off",
+      "homeTeam": {
+        "id": "basaksehir",
+        "name": "İstanbul Başakşehir",
+        "shortName": "IBFK",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "fiorentina",
+        "name": "Fiorentina",
+        "shortName": "FIO",
+        "country": "IT"
+      },
+      "kickoffUTC": "2027-01-22T20:00:00Z",
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "stadium": "Başakşehir Fatih Terim",
+      "status": "scheduled",
+      "sport": "football"
+    }
+  ]
+}

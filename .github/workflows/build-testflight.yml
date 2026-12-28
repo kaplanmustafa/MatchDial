@@ -1,0 +1,126 @@
+name: iOS Build & TestFlight
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-and-upload:
+    runs-on: macos-latest
+    env:
+      APP_BUNDLE_ID: ${{ vars.APP_BUNDLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_API_KEY_BASE64: ${{ secrets.ASC_API_KEY_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate required secrets/variables
+        run: |
+          for var in APP_BUNDLE_ID APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_API_KEY_BASE64; do
+            if [ -z "${!var}" ]; then
+              echo "::error::Missing variable/secret: $var (see SETUP_TR.md)"
+              exit 1
+            fi
+          done
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Configure Bundle ID, Team ID, App Group & JSON URL
+        run: |
+          python3 - <<EOF
+          from pathlib import Path
+          import os
+
+          app_bundle = os.environ["APP_BUNDLE_ID"]
+          widget_bundle = f"{app_bundle}.widget"
+          app_group = f"group.{app_bundle}"
+          team_id = os.environ["APPLE_TEAM_ID"]
+          raw_url = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/main/data/matches.json"
+
+          proj = Path("project.yml")
+          text = proj.read_text(encoding="utf-8")
+          text = text.replace("com.example.matchdial.widget", widget_bundle)
+          text = text.replace("com.example.matchdial", app_bundle)
+          text = text.replace("group.com.example.matchdial", app_group)
+          text = text.replace('DEVELOPMENT_TEAM: ""', f'DEVELOPMENT_TEAM: "{team_id}"')
+          text = text.replace(
+              "https://raw.githubusercontent.com/KULLANICI_ADIN/matchdial-ios/main/data/matches.json",
+              raw_url,
+          )
+          text = text.replace(
+              'CURRENT_PROJECT_VERSION: "1"',
+              f'CURRENT_PROJECT_VERSION: "{os.environ["GITHUB_RUN_NUMBER"]}"',
+          )
+          proj.write_text(text, encoding="utf-8")
+
+          for ent in ["MatchDial/MatchDial.entitlements", "MatchDialWidget/MatchDialWidget.entitlements"]:
+              p = Path(ent)
+              p.write_text(p.read_text(encoding="utf-8").replace("group.com.example.matchdial", app_group), encoding="utf-8")
+
+          cfg = Path("Shared/AppConfig.swift")
+          cfg.write_text(
+              cfg.read_text(encoding="utf-8")
+              .replace("group.com.example.matchdial", app_group)
+              .replace(
+                  "https://raw.githubusercontent.com/KULLANICI_ADIN/matchdial-ios/main/data/matches.json",
+                  raw_url,
+              ),
+              encoding="utf-8",
+          )
+          EOF
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Prepare App Store Connect API Key
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          echo "$ASC_API_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"
+          chmod 600 "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"
+
+      - name: Create ExportOptions.plist
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>method</key>
+              <string>app-store-connect</string>
+              <key>teamID</key>
+              <string>${APPLE_TEAM_ID}</string>
+              <key>signingStyle</key>
+              <string>automatic</string>
+              <key>uploadSymbols</key>
+              <true/>
+              <key>manageAppVersionAndBuildNumber</key>
+              <false/>
+          </dict>
+          </plist>
+          EOF
+
+      - name: Archive iOS App
+        run: |
+          xcodebuild archive             -project MatchDial.xcodeproj             -scheme MatchDial             -configuration Release             -destination "generic/platform=iOS"             -archivePath "$RUNNER_TEMP/MatchDial.xcarchive"             -allowProvisioningUpdates             -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"             -authenticationKeyID "$ASC_KEY_ID"             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Export IPA
+        run: |
+          xcodebuild -exportArchive             -archivePath "$RUNNER_TEMP/MatchDial.xcarchive"             -exportPath "$RUNNER_TEMP/export"             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"             -allowProvisioningUpdates             -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"             -authenticationKeyID "$ASC_KEY_ID"             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Upload to TestFlight
+        run: |
+          IPA_PATH=$(find "$RUNNER_TEMP/export" -name "*.ipa" | head -n 1)
+          if [ -z "$IPA_PATH" ]; then
+            echo "::error::IPA not found."
+            exit 1
+          fi
+          xcrun altool --upload-app             -f "$IPA_PATH"             -t ios             --apiKey "$ASC_KEY_ID"             --apiIssuer "$ASC_ISSUER_ID"             --p8-file-path "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"
+
+      - name: Clean up temporary keys
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc" "$RUNNER_TEMP/ExportOptions.plist"
