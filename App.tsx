@@ -18,6 +18,7 @@ import seedMatches from "./data/matches.json";
 import { DS, ThemeMode } from "./src/theme/designSystem";
 import { LANGUAGE_OPTIONS, LanguageCode, t } from "./src/i18n/translations";
 import { LeagueKey, MatchesPayload, MatchItem, TeamInfo } from "./src/types/match";
+import { syncWidgetData } from "./src/utils/widgetSync";
 
 const REMOTE_URL = "https://raw.githubusercontent.com/kaplanmustafa/MatchDial/main/data/matches.json";
 const KEY_FAVS = "matchdial_favs_v1";
@@ -70,6 +71,7 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [syncError, setSyncError] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState<MatchItem | null>(null);
+  const [hydrated, setHydrated] = useState(false);
 
   const isDark = themeMode === "system" ? systemScheme === "dark" : themeMode === "dark";
   const c = isDark ? DS.palettes.dark : DS.palettes.light;
@@ -104,9 +106,15 @@ export default function App() {
       if (th === "system" || th === "light" || th === "dark") setThemeMode(th);
       if (l && LANGUAGE_OPTIONS.some((o) => o.code === l)) setLang(l as LanguageCode);
       if (cache) setPayload(JSON.parse(cache));
+      setHydrated(true);
       loadRemote();
     })();
   }, [loadRemote]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    syncWidgetData(payload, favorites, lang);
+  }, [hydrated, payload, favorites, lang]);
 
   const toggleFavorite = async (id: string) => {
     const next = favorites.includes(id) ? favorites.filter((x) => x !== id) : [...favorites, id];
