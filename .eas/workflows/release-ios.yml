@@ -1,7 +1,7 @@
-name: MatchDial iOS Build & TestFlight
+﻿name: MatchDial iOS Build & TestFlight
 
 on:
-  workflow_dispatch:
+  workflow_dispatch: {}
 
 jobs:
   build_ios:
