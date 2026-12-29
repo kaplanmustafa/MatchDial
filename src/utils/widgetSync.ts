@@ -28,16 +28,31 @@ export interface WidgetSharedPayload {
   matches: WidgetMatchPayloadItem[];
 }
 
+const MONTHS_FALLBACK = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+
+function formatIstanbulFallback(date: Date): string {
+  const tr = new Date(date.getTime() + 3 * 60 * 60 * 1000);
+  const day = tr.getUTCDate();
+  const mon = MONTHS_FALLBACK[tr.getUTCMonth()] ?? "";
+  const hh = String(tr.getUTCHours()).padStart(2, "0");
+  const mm = String(tr.getUTCMinutes()).padStart(2, "0");
+  return `${day} ${mon} ${hh}:${mm}`;
+}
+
 function formatIstanbulKickoff(iso: string, lang: LanguageCode): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat(lang, {
-    timeZone: "Europe/Istanbul",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
+  try {
+    return new Intl.DateTimeFormat(lang, {
+      timeZone: "Europe/Istanbul",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(date);
+  } catch {
+    return formatIstanbulFallback(date);
+  }
 }
 
 function isFavoriteMatch(match: MatchItem, favorites: string[]): boolean {

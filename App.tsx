@@ -29,22 +29,74 @@ const KEY_CACHE = "matchdial_cache_v1";
 type Tab = "matches" | "teams" | "settings";
 type Filter = "all" | "favorites" | LeagueKey;
 
+const MONTHS_TR = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { error: null };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <View style={{ flex: 1, backgroundColor: "#0D1217", padding: 24, justifyContent: "center" }}>
+          <Text style={{ color: "#29C282", fontSize: 22, fontWeight: "800", marginBottom: 8 }}>
+            MatchDial
+          </Text>
+          <Text style={{ color: "#F2F7FA", fontSize: 15, fontWeight: "700", marginBottom: 8 }}>
+            Başlatma hatası algılandı:
+          </Text>
+          <Text style={{ color: "#F04C59", fontSize: 13 }}>
+            {this.state.error.name}: {this.state.error.message}
+          </Text>
+          <Text style={{ color: "#A1B0BF", fontSize: 11, marginTop: 12 }} numberOfLines={10}>
+            {this.state.error.stack ?? ""}
+          </Text>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function detectDeviceLanguage(): LanguageCode {
-  const tag = Localization.getLocales()[0]?.languageCode ?? "tr";
-  if (tag === "pt") return "pt-BR";
-  const match = LANGUAGE_OPTIONS.find((l) => l.code === tag);
-  return match ? match.code : "en";
+  try {
+    const tag = Localization.getLocales?.()[0]?.languageCode ?? "tr";
+    if (tag === "pt") return "pt-BR";
+    const match = LANGUAGE_OPTIONS.find((l) => l.code === tag);
+    return match ? match.code : "tr";
+  } catch {
+    return "tr";
+  }
 }
 
 function formatIstanbul(iso: string, lang: LanguageCode): string {
   const d = new Date(iso);
-  return new Intl.DateTimeFormat(lang, {
-    timeZone: "Europe/Istanbul",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(d);
+  if (Number.isNaN(d.getTime())) return iso;
+  try {
+    return new Intl.DateTimeFormat(lang, {
+      timeZone: "Europe/Istanbul",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(d);
+  } catch {
+    const tr = new Date(d.getTime() + 3 * 60 * 60 * 1000);
+    const dd = tr.getUTCDate();
+    const mon = MONTHS_TR[tr.getUTCMonth()] ?? "";
+    const hh = String(tr.getUTCHours()).padStart(2, "0");
+    const mm = String(tr.getUTCMinutes()).padStart(2, "0");
+    return `${dd} ${mon} ${hh}:${mm}`;
+  }
 }
 
 function countdown(iso: string, lang: LanguageCode): string {
@@ -59,7 +111,7 @@ function countdown(iso: string, lang: LanguageCode): string {
   return `${mins}m`;
 }
 
-export default function App() {
+function MatchDialApp() {
   const systemScheme = useColorScheme();
   const [tab, setTab] = useState<Tab>("matches");
   const [filter, setFilter] = useState<Filter>("all");
@@ -96,18 +148,29 @@ export default function App() {
 
   useEffect(() => {
     (async () => {
-      const [f, th, l, cache] = await Promise.all([
-        AsyncStorage.getItem(KEY_FAVS),
-        AsyncStorage.getItem(KEY_THEME),
-        AsyncStorage.getItem(KEY_LANG),
-        AsyncStorage.getItem(KEY_CACHE),
-      ]);
-      if (f) setFavorites(JSON.parse(f));
-      if (th === "system" || th === "light" || th === "dark") setThemeMode(th);
-      if (l && LANGUAGE_OPTIONS.some((o) => o.code === l)) setLang(l as LanguageCode);
-      if (cache) setPayload(JSON.parse(cache));
-      setHydrated(true);
-      loadRemote();
+      try {
+        const [f, th, l, cache] = await Promise.all([
+          AsyncStorage.getItem(KEY_FAVS),
+          AsyncStorage.getItem(KEY_THEME),
+          AsyncStorage.getItem(KEY_LANG),
+          AsyncStorage.getItem(KEY_CACHE),
+        ]);
+        if (f) {
+          const parsedFavs = JSON.parse(f);
+          if (Array.isArray(parsedFavs)) setFavorites(parsedFavs);
+        }
+        if (th === "system" || th === "light" || th === "dark") setThemeMode(th);
+        if (l && LANGUAGE_OPTIONS.some((o) => o.code === l)) setLang(l as LanguageCode);
+        if (cache) {
+          const parsedCache = JSON.parse(cache);
+          if (parsedCache && Array.isArray(parsedCache.matches)) setPayload(parsedCache);
+        }
+      } catch {
+        // Keep bundled seed matches if local storage fails or is corrupted.
+      } finally {
+        setHydrated(true);
+        loadRemote();
+      }
     })();
   }, [loadRemote]);
 
@@ -182,8 +245,9 @@ export default function App() {
   ];
 
   return (
-    <SafeAreaProvider>
-      <SafeAreaView style={[styles.safe, { backgroundColor: c.canvas }]} edges={["top", "left", "right"]}>
+    <View style={{ flex: 1, backgroundColor: c.canvas }}>
+      <SafeAreaProvider>
+        <SafeAreaView style={[styles.safe, { backgroundColor: c.canvas }]} edges={["top", "left", "right"]}>
         <StatusBar style={isDark ? "light" : "dark"} />
 
         <View style={styles.header}>
@@ -437,7 +501,16 @@ export default function App() {
           </View>
         </Modal>
       </SafeAreaView>
-    </SafeAreaProvider>
+      </SafeAreaProvider>
+    </View>
+  );
+}
+
+export default function App() {
+  return (
+    <AppErrorBoundary>
+      <MatchDialApp />
+    </AppErrorBoundary>
   );
 }
 

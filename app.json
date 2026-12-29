@@ -48,8 +48,38 @@
                              ],
                  "extra":  {
                                "appGroupId":  "group.com.kaplanmustafa.matchdial",
-                               "remoteMatchesUrl":  "https://raw.githubusercontent.com/kaplanmustafa/MatchDial/main/data/matches.json"
+                               "remoteMatchesUrl":  "https://raw.githubusercontent.com/kaplanmustafa/MatchDial/main/data/matches.json",
+                               "eas":  {
+                                           "build":  {
+                                                         "experimental":  {
+                                                                              "ios":  {
+                                                                                          "appExtensions":  [
+                                                                                                                {
+                                                                                                                    "bundleIdentifier":  "com.kaplanmustafa.matchdial.widget",
+                                                                                                                    "targetName":  "MatchDialWidget",
+                                                                                                                    "entitlements":  {
+                                                                                                                                         "com.apple.security.application-groups":  [
+                                                                                                                                                                                       "group.com.kaplanmustafa.matchdial"
+                                                                                                                                                                                   ]
+                                                                                                                                     }
+                                                                                                                },
+                                                                                                                {
+                                                                                                                    "bundleIdentifier":  "com.kaplanmustafa.matchdial.widget",
+                                                                                                                    "targetName":  "MatchDialWidget",
+                                                                                                                    "entitlements":  {
+                                                                                                                                         "com.apple.security.application-groups":  [
+                                                                                                                                                                                       "group.com.kaplanmustafa.matchdial"
+                                                                                                                                                                                   ]
+                                                                                                                                     }
+                                                                                                                }
+                                                                                                            ]
+                                                                                      }
+                                                                          }
+                                                     },
+                                           "projectId":  "d2183846-656e-484f-9007-df4d22682bea"
+                                       }
                            },
-                 "owner":  "carcrumbs-team"
+                 "owner":  "carcrumbs-team",
+                 "newArchEnabled":  false
              }
 }
