@@ -82,6 +82,7 @@ export const DS = {
     europa_league: "#ED7014",
     conference_league: "#0D9957",
     turkish_cup: "#8F2E47",
+    super_cup: "#D97706",
   } satisfies Record<LeagueKey, string>,
   leagueShort: {
     super_lig: "Süper Lig",
@@ -89,5 +90,6 @@ export const DS = {
     europa_league: "UEL",
     conference_league: "UECL",
     turkish_cup: "ZTK",
+    super_cup: "Süper Kupa",
   } satisfies Record<LeagueKey, string>,
 };

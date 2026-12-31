@@ -231,6 +231,18 @@ def _parse_espn_events(payload: dict, league_key: str, overrides: dict) -> list[
         if kickoff.endswith("Z") and len(kickoff) == 17:
             kickoff = kickoff[:-1] + ":00Z"
 
+        st = ((comp.get("status") or {}).get("type") or {})
+        st_state = (st.get("state") or "pre").lower()
+        match_status = "live" if st_state == "in" else ("finished" if st_state == "post" else "scheduled")
+        display_clock = (comp.get("status") or {}).get("displayClock")
+        def _to_int(val):
+            try:
+                return int(val) if val is not None and str(val).strip() != "" else None
+            except (ValueError, TypeError):
+                return None
+        home_score = _to_int(home.get("score")) if match_status != "scheduled" else None
+        away_score = _to_int(away.get("score")) if match_status != "scheduled" else None
+
         item = {
             "id": f"espn-{ev.get('id')}",
             "sport": "football",
@@ -250,7 +262,10 @@ def _parse_espn_events(payload: dict, league_key: str, overrides: dict) -> list[
             },
             "kickoffUTC": kickoff,
             "stadium": (comp.get("venue") or {}).get("fullName"),
-            "status": "scheduled",
+            "status": match_status,
+            "homeScore": home_score,
+            "awayScore": away_score,
+            "displayClock": display_clock if match_status == "live" else None,
         }
         results.append(apply_channel(item, overrides))
     return results
@@ -273,7 +288,7 @@ def fetch_espn_fixtures(overrides: dict) -> list[dict]:
                     for c in cal
                     if isinstance(c, str) and c[:10] >= today_iso
                 ]
-                dates_to_check = upcoming_dates[:8]
+                dates_to_check = upcoming_dates[:20]
             except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
                 print(f"ESPN takvim hatası ({league_key}): {exc}", file=sys.stderr)
             if not dates_to_check:
@@ -281,13 +296,13 @@ def fetch_espn_fixtures(overrides: dict) -> list[dict]:
         elif league_key == "champions_league":
             dates_to_check = [
                 (now + timedelta(days=d)).strftime("%Y%m%d")
-                for d in range(0, 36)
+                for d in range(0, 60)
                 if (now + timedelta(days=d)).weekday() in (1, 2)
             ]
         else:
             dates_to_check = [
                 (now + timedelta(days=d)).strftime("%Y%m%d")
-                for d in range(0, 36)
+                for d in range(0, 60)
                 if (now + timedelta(days=d)).weekday() == 3
             ]
 
@@ -299,14 +314,82 @@ def fetch_espn_fixtures(overrides: dict) -> list[dict]:
             except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
                 print(f"ESPN hatası ({league_key}/{ds}): {exc}", file=sys.stderr)
 
-        if league_key != "super_lig" and len(league_matches) > 16:
+        if league_key != "super_lig" and len(league_matches) > 36:
             tr_games = [m for m in league_matches if _has_turkish_team(m)]
             eu_games = [m for m in league_matches if not _has_turkish_team(m)]
-            league_matches = tr_games + eu_games[: max(0, 16 - len(tr_games))]
+            league_matches = tr_games + eu_games[: max(0, 36 - len(tr_games))]
 
         print(f"ESPN ({league_key}): {len(league_matches)} maç alındı.")
         matches.extend(league_matches)
     return matches
+
+
+def fetch_espn_recent_results(overrides: dict) -> dict[str, list[dict]]:
+    """Son 14 Süper Lig maç gününden takımların gerçek son 5 maç sonuçlarını derler."""
+    base_url = "https://site.api.espn.com/apis/site/v2/sports/soccer/tur.1/scoreboard"
+    today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    try:
+        base_payload = http_get_json(base_url)
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        print(f"ESPN geçmiş takvim hatası: {exc}", file=sys.stderr)
+        return {}
+
+    cal = (base_payload.get("leagues") or [{}])[0].get("calendar") or []
+    past_dates = [
+        c[:10].replace("-", "")
+        for c in cal
+        if isinstance(c, str) and c[:10] < today_iso
+    ][-14:]
+
+    by_team: dict[str, list[dict]] = {}
+    seen_match_ids: set[str] = set()
+    for ds in past_dates:
+        try:
+            payload = http_get_json(f"{base_url}?dates={ds}")
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError):
+            continue
+        for m in _parse_espn_events(payload, "super_lig", overrides):
+            if m.get("status") != "finished":
+                continue
+            mid = m.get("id", "")
+            if mid in seen_match_ids:
+                continue
+            seen_match_ids.add(mid)
+            hs = m.get("homeScore")
+            as_ = m.get("awayScore")
+            if hs is None or as_ is None:
+                continue
+            h_id = m["homeTeam"]["id"]
+            a_id = m["awayTeam"]["id"]
+            h_res = "W" if hs > as_ else ("L" if hs < as_ else "D")
+            a_res = "W" if as_ > hs else ("L" if as_ < hs else "D")
+            by_team.setdefault(h_id, []).append({
+                "id": mid,
+                "opponent": m["awayTeam"]["name"],
+                "homeAway": "home",
+                "teamScore": hs,
+                "opponentScore": as_,
+                "result": h_res,
+                "kickoffUTC": m["kickoffUTC"],
+                "league": m["league"],
+            })
+            by_team.setdefault(a_id, []).append({
+                "id": mid,
+                "opponent": m["homeTeam"]["name"],
+                "homeAway": "away",
+                "teamScore": as_,
+                "opponentScore": hs,
+                "result": a_res,
+                "kickoffUTC": m["kickoffUTC"],
+                "league": m["league"],
+            })
+
+    trimmed: dict[str, list[dict]] = {}
+    for tid, items in by_team.items():
+        items.sort(key=lambda x: x.get("kickoffUTC", ""))
+        trimmed[tid] = items[-5:]
+    print(f"ESPN son 5 maç formu: {len(trimmed)} takım için derlendi.")
+    return trimmed
 
 
 def fetch_thesportsdb_league(league_key: str, league_id: str, overrides: dict) -> list[dict]:
@@ -517,11 +600,13 @@ def main() -> int:
     if not matches:
         print("Filtreleme sonrası güncel maç kalmadı; mevcut data/matches.json korundu.")
         return 0
+    recent_results = fetch_espn_recent_results(overrides)
     updated = {
         "updatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "season": "2026-2027",
         "sourceNote": source_note,
         "matches": matches,
+        "recentResults": recent_results,
     }
     DATA_PATH.write_text(json.dumps(updated, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Güncellendi: {len(matches)} gerçek maç ({source_note}).")

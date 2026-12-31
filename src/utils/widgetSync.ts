@@ -1,13 +1,16 @@
 import { Platform } from "react-native";
 import { t, LanguageCode } from "../i18n/translations";
-import { MatchesPayload, MatchItem } from "../types/match";
+import { MatchesPayload, MatchItem, TeamRecentResult } from "../types/match";
 
 export const APP_GROUP_ID = "group.com.kaplanmustafa.matchdial";
 export const WIDGET_STORAGE_KEY = "widget_payload_v1";
+export const WIDGET_TEAM_KEY = "widget_selected_team_v1";
 export const WIDGET_KIND = "MatchDialNextMatch";
 
 export interface WidgetMatchPayloadItem {
   id: string;
+  homeId: string;
+  awayId: string;
   homeName: string;
   awayName: string;
   homeShort: string;
@@ -19,12 +22,19 @@ export interface WidgetMatchPayloadItem {
   channel: string;
   isFreeToAir: boolean;
   isFavorite: boolean;
+  status?: string;
+  homeScore?: number | null;
+  awayScore?: number | null;
+  displayClock?: string | null;
 }
 
 export interface WidgetSharedPayload {
   updatedAt: string;
   language: string;
   favoriteIds: string[];
+  selectedTeamId?: string | null;
+  selectedTeamName?: string | null;
+  recentResults?: Record<string, TeamRecentResult[]>;
   matches: WidgetMatchPayloadItem[];
 }
 
@@ -59,27 +69,45 @@ function isFavoriteMatch(match: MatchItem, favorites: string[]): boolean {
   return favorites.includes(match.homeTeam.id) || favorites.includes(match.awayTeam.id);
 }
 
+function matchesSelectedTeam(match: MatchItem, teamId: string | null): boolean {
+  if (!teamId) return true;
+  const target = teamId.toLowerCase();
+  return (
+    match.homeTeam.id.toLowerCase().includes(target) ||
+    match.awayTeam.id.toLowerCase().includes(target)
+  );
+}
+
 export function buildWidgetPayload(
   payload: MatchesPayload,
   favorites: string[],
-  lang: LanguageCode
+  lang: LanguageCode,
+  selectedTeamId: string | null = null,
+  selectedTeamName: string | null = null
 ): WidgetSharedPayload {
-  const cutoffMs = Date.now() - 110 * 60 * 1000;
-  const upcoming = [...payload.matches]
-    .sort((a, b) => a.kickoffUTC.localeCompare(b.kickoffUTC))
-    .filter((m) => {
-      const ms = new Date(m.kickoffUTC).getTime();
-      return Number.isNaN(ms) || ms >= cutoffMs;
-    });
+  const cutoffMs = Date.now() - 120 * 60 * 1000;
+  const sorted = [...payload.matches].sort((a, b) => a.kickoffUTC.localeCompare(b.kickoffUTC));
+  const upcoming = sorted.filter((m) => {
+    const ms = new Date(m.kickoffUTC).getTime();
+    return Number.isNaN(ms) || ms >= cutoffMs;
+  });
 
-  const sourceList = upcoming.length > 0 ? upcoming : [...payload.matches].sort((a, b) => a.kickoffUTC.localeCompare(b.kickoffUTC));
+  const sourceList = upcoming.length > 0 ? upcoming : sorted;
 
-  const favMatches = sourceList.filter((m) => isFavoriteMatch(m, favorites));
-  const otherMatches = sourceList.filter((m) => !isFavoriteMatch(m, favorites));
-  const ordered = favMatches.length > 0 ? [...favMatches, ...otherMatches] : sourceList;
+  let ordered: MatchItem[];
+  if (selectedTeamId) {
+    const teamGames = sourceList.filter((m) => matchesSelectedTeam(m, selectedTeamId));
+    ordered = teamGames.length > 0 ? teamGames : sourceList;
+  } else {
+    const favMatches = sourceList.filter((m) => isFavoriteMatch(m, favorites));
+    const otherMatches = sourceList.filter((m) => !isFavoriteMatch(m, favorites));
+    ordered = favMatches.length > 0 ? [...favMatches, ...otherMatches] : sourceList;
+  }
 
-  const matches: WidgetMatchPayloadItem[] = ordered.slice(0, 6).map((m) => ({
+  const matches: WidgetMatchPayloadItem[] = ordered.slice(0, 18).map((m) => ({
     id: m.id,
+    homeId: m.homeTeam.id,
+    awayId: m.awayTeam.id,
     homeName: m.homeTeam.name,
     awayName: m.awayTeam.name,
     homeShort: m.homeTeam.shortName,
@@ -91,12 +119,19 @@ export function buildWidgetPayload(
     channel: m.channel,
     isFreeToAir: Boolean(m.isFreeToAir),
     isFavorite: isFavoriteMatch(m, favorites),
+    status: m.status,
+    homeScore: m.homeScore ?? null,
+    awayScore: m.awayScore ?? null,
+    displayClock: m.displayClock ?? null,
   }));
 
   return {
     updatedAt: payload.updatedAt || new Date().toISOString(),
     language: lang,
     favoriteIds: favorites,
+    selectedTeamId,
+    selectedTeamName,
+    recentResults: payload.recentResults ?? {},
     matches,
   };
 }
@@ -104,12 +139,13 @@ export function buildWidgetPayload(
 export function syncWidgetData(
   payload: MatchesPayload,
   favorites: string[],
-  lang: LanguageCode
+  lang: LanguageCode,
+  selectedTeamId: string | null = null,
+  selectedTeamName: string | null = null
 ): void {
   if (Platform.OS !== "ios") return;
 
   try {
-    // Lazy require avoids crashing in Expo Go or non-iOS environments without the native module.
     const { ExtensionStorage } = require("@bacons/apple-targets") as {
       ExtensionStorage: {
         new (appGroup: string): {
@@ -120,8 +156,9 @@ export function syncWidgetData(
     };
 
     const storage = new ExtensionStorage(APP_GROUP_ID);
-    const sharedPayload = buildWidgetPayload(payload, favorites, lang);
+    const sharedPayload = buildWidgetPayload(payload, favorites, lang, selectedTeamId, selectedTeamName);
     storage.set(WIDGET_STORAGE_KEY, JSON.stringify(sharedPayload));
+    storage.set(WIDGET_TEAM_KEY, selectedTeamId ?? "all");
     ExtensionStorage.reloadWidget(WIDGET_KIND);
     ExtensionStorage.reloadWidget();
   } catch {

@@ -25,6 +25,7 @@ const KEY_FAVS = "matchdial_favs_v1";
 const KEY_THEME = "matchdial_theme_v1";
 const KEY_LANG = "matchdial_lang_v1";
 const KEY_CACHE = "matchdial_cache_v1";
+const KEY_WIDGET_TEAM = "matchdial_widget_team_v1";
 
 type Tab = "matches" | "teams" | "settings";
 type Filter = "all" | "favorites" | LeagueKey;
@@ -201,6 +202,7 @@ function MatchDialApp() {
   const [refreshing, setRefreshing] = useState(false);
   const [syncError, setSyncError] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState<MatchItem | null>(null);
+  const [widgetTeamId, setWidgetTeamId] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
   const isDark = themeMode === "system" ? systemScheme === "dark" : themeMode === "dark";
@@ -227,12 +229,14 @@ function MatchDialApp() {
   useEffect(() => {
     (async () => {
       try {
-        const [f, th, l, cache] = await Promise.all([
+        const [f, th, l, cache, wt] = await Promise.all([
           AsyncStorage.getItem(KEY_FAVS),
           AsyncStorage.getItem(KEY_THEME),
           AsyncStorage.getItem(KEY_LANG),
           AsyncStorage.getItem(KEY_CACHE),
+          AsyncStorage.getItem(KEY_WIDGET_TEAM),
         ]);
+        if (wt && wt !== "all") setWidgetTeamId(wt);
         if (f) {
           const parsedFavs = JSON.parse(f);
           if (Array.isArray(parsedFavs)) setFavorites(parsedFavs);
@@ -252,10 +256,24 @@ function MatchDialApp() {
     })();
   }, [loadRemote]);
 
+  const selectedWidgetTeamName = useMemo(() => {
+    if (!widgetTeamId) return null;
+    for (const m of payload.matches) {
+      if (m.homeTeam.id === widgetTeamId) return m.homeTeam.name;
+      if (m.awayTeam.id === widgetTeamId) return m.awayTeam.name;
+    }
+    return widgetTeamId;
+  }, [widgetTeamId, payload]);
+
   useEffect(() => {
     if (!hydrated) return;
-    syncWidgetData(payload, favorites, lang);
-  }, [hydrated, payload, favorites, lang]);
+    syncWidgetData(payload, favorites, lang, widgetTeamId, selectedWidgetTeamName);
+  }, [hydrated, payload, favorites, lang, widgetTeamId, selectedWidgetTeamName]);
+
+  const selectWidgetTeam = async (id: string | null) => {
+    setWidgetTeamId(id);
+    await AsyncStorage.setItem(KEY_WIDGET_TEAM, id ?? "all");
+  };
 
   const toggleFavorite = async (id: string) => {
     const next = favorites.includes(id) ? favorites.filter((x) => x !== id) : [...favorites, id];
@@ -310,8 +328,12 @@ function MatchDialApp() {
 
   const heroMatch = useMemo(() => {
     const sorted = [...payload.matches].sort((a, b) => a.kickoffUTC.localeCompare(b.kickoffUTC));
+    if (widgetTeamId) {
+      const wt = sorted.find((m) => m.homeTeam.id === widgetTeamId || m.awayTeam.id === widgetTeamId);
+      if (wt) return wt;
+    }
     return sorted.find((m) => favorites.includes(m.homeTeam.id) || favorites.includes(m.awayTeam.id)) ?? sorted[0];
-  }, [payload, favorites]);
+  }, [payload, favorites, widgetTeamId]);
 
   const filters: { id: Filter; label: string; color?: string }[] = [
     { id: "all", label: t(lang, "filter_all") },
@@ -320,6 +342,8 @@ function MatchDialApp() {
     { id: "champions_league", label: t(lang, "league_champions_league"), color: DS.leagueAccent.champions_league },
     { id: "europa_league", label: t(lang, "league_europa_league"), color: DS.leagueAccent.europa_league },
     { id: "conference_league", label: t(lang, "league_conference_league"), color: DS.leagueAccent.conference_league },
+    { id: "turkish_cup", label: t(lang, "league_turkish_cup"), color: DS.leagueAccent.turkish_cup },
+    { id: "super_cup", label: t(lang, "league_super_cup"), color: DS.leagueAccent.super_cup },
   ];
 
   const heroAccent = heroMatch ? DS.leagueAccent[heroMatch.league] : c.brand;
@@ -552,37 +576,89 @@ function MatchDialApp() {
 
           {tab === "teams" && (
             <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+              <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.brand, marginBottom: 8 }]}>
+                <View style={styles.rowBetween}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[DS.typography.micro, { color: c.brand, letterSpacing: 0.4 }]}>
+                      WİDGET TAKIMI
+                    </Text>
+                    <Text style={[DS.typography.headline, { color: c.textPrimary, marginTop: 2 }]}>
+                      {selectedWidgetTeamName ?? "Tümü / Favoriler"}
+                    </Text>
+                    <Text style={[DS.typography.caption, { color: c.textSecondary, marginTop: 2 }]}>
+                      Ana ekran widget'ı burada seçtiğin takımın rengi ve fikstürünü gösterir.
+                    </Text>
+                  </View>
+                  {widgetTeamId && (
+                    <Pressable
+                      onPress={() => selectWidgetTeam(null)}
+                      style={[
+                        styles.chip,
+                        { backgroundColor: c.surfaceElevated, borderColor: c.border },
+                      ]}
+                    >
+                      <Text style={[DS.typography.caption, { color: c.textPrimary }]}>Sıfırla</Text>
+                    </Pressable>
+                  )}
+                </View>
+              </View>
+
               <Text style={[DS.typography.body, { color: c.textSecondary, marginBottom: 4 }]}>
                 {t(lang, "teams_hint")} ({favorites.length} {t(lang, "selected_count")})
               </Text>
               {allTeams.map((team) => {
                 const selected = favorites.includes(team.id);
+                const isWidgetTeam = widgetTeamId === team.id;
                 return (
-                  <Pressable
+                  <View
                     key={team.id}
-                    onPress={() => toggleFavorite(team.id)}
                     style={[
                       styles.card,
                       styles.rowBetween,
                       {
                         backgroundColor: c.surface,
-                        borderColor: selected ? c.brand : c.border,
+                        borderColor: isWidgetTeam ? c.brand : selected ? `${c.warning}88` : c.border,
                       },
                     ]}
                   >
-                    <View style={[styles.row, { gap: 10 }]}>
-                      <TeamBadge code={teamInitial(team)} accent={selected ? c.brand : c.textSecondary} size={36} />
-                      <View>
-                        <Text style={[DS.typography.headline, { color: c.textPrimary }]}>{team.name}</Text>
+                    <Pressable
+                      onPress={() => toggleFavorite(team.id)}
+                      style={[styles.row, { flex: 1, gap: 10 }]}
+                    >
+                      <TeamBadge code={teamInitial(team)} accent={isWidgetTeam ? c.brand : selected ? c.warning : c.textSecondary} size={36} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={[DS.typography.headline, { color: c.textPrimary }]} numberOfLines={1}>
+                          {team.name}
+                        </Text>
                         <Text style={[DS.typography.caption, { color: c.textSecondary }]}>
                           {team.shortName} • {team.country}
                         </Text>
                       </View>
+                    </Pressable>
+                    <View style={[styles.row, { gap: 8 }]}>
+                      <Pressable
+                        onPress={() => selectWidgetTeam(isWidgetTeam ? null : team.id)}
+                        style={[
+                          styles.chip,
+                          {
+                            paddingVertical: 6,
+                            paddingHorizontal: 10,
+                            backgroundColor: isWidgetTeam ? c.brand : c.surfaceElevated,
+                            borderColor: isWidgetTeam ? c.brand : c.border,
+                          },
+                        ]}
+                      >
+                        <Text style={[DS.typography.micro, { color: isWidgetTeam ? "#FFFFFF" : c.textPrimary }]}>
+                          {isWidgetTeam ? "Widget ✓" : "Widget"}
+                        </Text>
+                      </Pressable>
+                      <Pressable onPress={() => toggleFavorite(team.id)} hitSlop={8}>
+                        <Text style={{ fontSize: 21, color: selected ? c.warning : c.textSecondary }}>
+                          {selected ? "★" : "☆"}
+                        </Text>
+                      </Pressable>
                     </View>
-                    <Text style={{ fontSize: 22, color: selected ? c.warning : c.textSecondary }}>
-                      {selected ? "★" : "☆"}
-                    </Text>
-                  </Pressable>
+                  </View>
                 );
               })}
             </ScrollView>

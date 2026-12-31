@@ -1,27 +1,29 @@
-import WidgetKit
-import SwiftUI
 import AppIntents
+import SwiftUI
+import WidgetKit
 
 private let appGroupID = "group.com.kaplanmustafa.matchdial"
-private let widgetStorageKey = "widget_payload_v1"
-private let remoteMatchesCacheKey = "remote_matches_cache_v1"
+private let storageKey = "widget_payload_v1"
+private let selectedTeamKey = "widget_selected_team_v1"
+private let cachedRemoteKey = "widget_remote_cache_v2"
 private let remoteMatchesURLString = "https://raw.githubusercontent.com/kaplanmustafa/MatchDial/main/data/matches.json"
 
-// MARK: - Takım Seçim Ayarı (Widget'a basılı tut -> Widget'ı Düzenle)
 enum WidgetTeamOption: String, AppEnum {
-    case all
-    case galatasaray
-    case fenerbahce
-    case besiktas
-    case trabzonspor
-    case basaksehir
-    case samsunspor
-    case konyaspor
-    case goztepe
+    case appDefault = "app_default"
+    case all = "all"
+    case galatasaray = "galatasaray"
+    case fenerbahce = "fenerbahce"
+    case besiktas = "besiktas"
+    case trabzonspor = "trabzonspor"
+    case basaksehir = "basaksehir"
+    case samsunspor = "samsunspor"
+    case konyaspor = "konyaspor"
+    case goztepe = "goztepe"
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Takım"
 
     static var caseDisplayRepresentations: [WidgetTeamOption: DisplayRepresentation] = [
+        .appDefault: "Uygulamadan Seç",
         .all: "Tümü / Favoriler",
         .galatasaray: "Galatasaray",
         .fenerbahce: "Fenerbahçe",
@@ -33,221 +35,273 @@ enum WidgetTeamOption: String, AppEnum {
         .goztepe: "Göztepe",
     ]
 
-    var matchKeywords: [String] {
+    var keywords: [String] {
         switch self {
-        case .all: return []
-        case .galatasaray: return ["galatasaray", "gs", "gal"]
-        case .fenerbahce: return ["fenerbahce", "fenerbahçe", "fb", "fen"]
-        case .besiktas: return ["besiktas", "beşiktaş", "bjk", "bes"]
-        case .trabzonspor: return ["trabzon", "ts", "tra"]
-        case .basaksehir: return ["basaksehir", "başakşehir", "istanbul bb", "bfk"]
-        case .samsunspor: return ["samsun"]
-        case .konyaspor: return ["konyaspor", "konya", "kny"]
+        case .appDefault, .all: return []
+        case .galatasaray: return ["galatasaray", "gal"]
+        case .fenerbahce: return ["fenerbahce", "fenerbahçe", "fen", "fb"]
+        case .besiktas: return ["besiktas", "beşiktaş", "bes", "bjk"]
+        case .trabzonspor: return ["trabzonspor", "tra", "ts"]
+        case .basaksehir: return ["basaksehir", "başakşehir", "istanbul bb", "ibb", "bfk"]
+        case .samsunspor: return ["samsunspor", "sam"]
+        case .konyaspor: return ["konyaspor", "kon"]
         case .goztepe: return ["goztepe", "göztepe", "goz"]
         }
     }
 }
 
 struct SelectTeamIntent: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "Takım Seç"
-    static var description = IntentDescription("Widget'ta hangi takımın maçlarının ve renklerinin gösterileceğini seçin.")
+    static var title: LocalizedStringResource = "Widget Takımı"
+    static var description = IntentDescription("Varsayılan olarak uygulamadaki seçili takımı kullanır; istersen bu widget'a özel başka bir takım seçebilirsin.")
 
-    @Parameter(title: "Takım", default: .all)
+    @Parameter(title: "Takım", default: .appDefault)
     var team: WidgetTeamOption
 }
 
-// MARK: - Takım Renk Paletleri
 struct TeamPalette {
     let accentBg: Color
-    let accentInk: Color
+    let accentText: Color
+    let accentMuted: Color
     let darkBg: Color
-    let darkInk: Color
+    let darkText: Color
     let darkMuted: Color
+    let divider: Color
 }
 
 private func paletteForTeamKey(_ key: String) -> TeamPalette {
-    switch key {
-    case "galatasaray":
+    let k = key.lowercased()
+    if k.contains("galatasaray") {
         return TeamPalette(
-            accentBg: Color(red: 0.99, green: 0.72, blue: 0.08),
-            accentInk: Color(red: 0.30, green: 0.06, blue: 0.11),
-            darkBg: Color(red: 0.34, green: 0.06, blue: 0.11),
-            darkInk: .white,
-            darkMuted: Color.white.opacity(0.72)
+            accentBg: Color(red: 0.99, green: 0.72, blue: 0.04),
+            accentText: Color(red: 0.28, green: 0.05, blue: 0.09),
+            accentMuted: Color(red: 0.42, green: 0.14, blue: 0.12),
+            darkBg: Color(red: 0.31, green: 0.06, blue: 0.11),
+            darkText: .white,
+            darkMuted: Color.white.opacity(0.76),
+            divider: Color.white.opacity(0.14)
         )
-    case "fenerbahce":
+    } else if k.contains("fenerbahce") || k.contains("fenerbahçe") {
         return TeamPalette(
-            accentBg: Color(red: 1.00, green: 0.87, blue: 0.06),
-            accentInk: Color(red: 0.04, green: 0.12, blue: 0.30),
-            darkBg: Color(red: 0.04, green: 0.12, blue: 0.30),
-            darkInk: .white,
-            darkMuted: Color.white.opacity(0.72)
+            accentBg: Color(red: 1.00, green: 0.84, blue: 0.05),
+            accentText: Color(red: 0.05, green: 0.12, blue: 0.28),
+            accentMuted: Color(red: 0.12, green: 0.22, blue: 0.42),
+            darkBg: Color(red: 0.05, green: 0.12, blue: 0.28),
+            darkText: .white,
+            darkMuted: Color.white.opacity(0.76),
+            divider: Color.white.opacity(0.14)
         )
-    case "besiktas":
+    } else if k.contains("besiktas") || k.contains("beşiktaş") {
         return TeamPalette(
-            accentBg: Color(red: 0.93, green: 0.94, blue: 0.96),
-            accentInk: Color(red: 0.07, green: 0.08, blue: 0.10),
+            accentBg: Color(red: 0.92, green: 0.93, blue: 0.95),
+            accentText: Color(red: 0.08, green: 0.08, blue: 0.10),
+            accentMuted: Color(red: 0.28, green: 0.30, blue: 0.34),
             darkBg: Color(red: 0.08, green: 0.09, blue: 0.11),
-            darkInk: .white,
-            darkMuted: Color.white.opacity(0.70)
+            darkText: .white,
+            darkMuted: Color.white.opacity(0.72),
+            divider: Color.white.opacity(0.14)
         )
-    case "trabzonspor":
+    } else if k.contains("trabzonspor") {
         return TeamPalette(
-            accentBg: Color(red: 0.32, green: 0.72, blue: 0.92),
-            accentInk: Color(red: 0.33, green: 0.05, blue: 0.13),
-            darkBg: Color(red: 0.36, green: 0.06, blue: 0.14),
-            darkInk: .white,
-            darkMuted: Color.white.opacity(0.74)
+            accentBg: Color(red: 0.36, green: 0.72, blue: 0.90),
+            accentText: Color(red: 0.26, green: 0.04, blue: 0.13),
+            accentMuted: Color(red: 0.34, green: 0.10, blue: 0.20),
+            darkBg: Color(red: 0.32, green: 0.05, blue: 0.15),
+            darkText: .white,
+            darkMuted: Color.white.opacity(0.76),
+            divider: Color.white.opacity(0.14)
         )
-    case "konyaspor":
+    } else if k.contains("konyaspor") {
         return TeamPalette(
-            accentBg: Color(red: 0.95, green: 0.96, blue: 0.97),
-            accentInk: Color(red: 0.04, green: 0.35, blue: 0.19),
-            darkBg: Color(red: 0.05, green: 0.32, blue: 0.18),
-            darkInk: .white,
-            darkMuted: Color.white.opacity(0.74)
+            accentBg: Color(red: 0.93, green: 0.96, blue: 0.93),
+            accentText: Color(red: 0.05, green: 0.32, blue: 0.18),
+            accentMuted: Color(red: 0.18, green: 0.42, blue: 0.28),
+            darkBg: Color(red: 0.05, green: 0.30, blue: 0.17),
+            darkText: .white,
+            darkMuted: Color.white.opacity(0.78),
+            divider: Color.white.opacity(0.14)
         )
-    case "goztepe":
+    } else if k.contains("goztepe") || k.contains("göztepe") {
         return TeamPalette(
-            accentBg: Color(red: 0.99, green: 0.78, blue: 0.10),
-            accentInk: Color(red: 0.50, green: 0.06, blue: 0.10),
-            darkBg: Color(red: 0.52, green: 0.07, blue: 0.11),
-            darkInk: .white,
-            darkMuted: Color.white.opacity(0.74)
+            accentBg: Color(red: 0.98, green: 0.76, blue: 0.08),
+            accentText: Color(red: 0.42, green: 0.05, blue: 0.08),
+            accentMuted: Color(red: 0.50, green: 0.12, blue: 0.14),
+            darkBg: Color(red: 0.50, green: 0.05, blue: 0.10),
+            darkText: .white,
+            darkMuted: Color.white.opacity(0.78),
+            divider: Color.white.opacity(0.14)
         )
-    case "basaksehir":
+    } else if k.contains("basaksehir") || k.contains("başakşehir") || k.contains("istanbul bb") {
         return TeamPalette(
-            accentBg: Color(red: 0.96, green: 0.45, blue: 0.12),
-            accentInk: Color(red: 0.05, green: 0.13, blue: 0.30),
-            darkBg: Color(red: 0.06, green: 0.14, blue: 0.32),
-            darkInk: .white,
-            darkMuted: Color.white.opacity(0.74)
+            accentBg: Color(red: 0.96, green: 0.44, blue: 0.11),
+            accentText: Color(red: 0.06, green: 0.12, blue: 0.26),
+            accentMuted: Color(red: 0.18, green: 0.22, blue: 0.36),
+            darkBg: Color(red: 0.07, green: 0.12, blue: 0.27),
+            darkText: .white,
+            darkMuted: Color.white.opacity(0.76),
+            divider: Color.white.opacity(0.14)
         )
-    case "samsunspor":
+    } else if k.contains("samsunspor") {
         return TeamPalette(
-            accentBg: Color(red: 0.95, green: 0.95, blue: 0.96),
-            accentInk: Color(red: 0.55, green: 0.05, blue: 0.09),
-            darkBg: Color(red: 0.56, green: 0.06, blue: 0.10),
-            darkInk: .white,
-            darkMuted: Color.white.opacity(0.74)
+            accentBg: Color(red: 0.96, green: 0.96, blue: 0.97),
+            accentText: Color(red: 0.55, green: 0.06, blue: 0.10),
+            accentMuted: Color(red: 0.62, green: 0.18, blue: 0.22),
+            darkBg: Color(red: 0.52, green: 0.05, blue: 0.10),
+            darkText: .white,
+            darkMuted: Color.white.opacity(0.78),
+            divider: Color.white.opacity(0.14)
         )
-    default:
+    } else {
         return TeamPalette(
-            accentBg: Color(red: 0.16, green: 0.78, blue: 0.52),
-            accentInk: Color(red: 0.04, green: 0.14, blue: 0.10),
-            darkBg: Color(red: 0.06, green: 0.10, blue: 0.13),
-            darkInk: .white,
-            darkMuted: Color.white.opacity(0.72)
+            accentBg: Color(red: 0.16, green: 0.76, blue: 0.51),
+            accentText: Color(red: 0.04, green: 0.15, blue: 0.11),
+            accentMuted: Color(red: 0.08, green: 0.24, blue: 0.17),
+            darkBg: Color(red: 0.07, green: 0.10, blue: 0.14),
+            darkText: .white,
+            darkMuted: Color.white.opacity(0.74),
+            divider: Color.white.opacity(0.14)
         )
     }
 }
 
-private func resolvedPalette(selected: WidgetTeamOption, firstMatch: WidgetMatch?) -> TeamPalette {
-    if selected != .all {
-        return paletteForTeamKey(selected.rawValue)
-    }
-    let hay = [
-        firstMatch?.homeName ?? "",
-        firstMatch?.awayName ?? "",
-        firstMatch?.homeShort ?? "",
-        firstMatch?.awayShort ?? "",
-    ].joined(separator: " ").lowercased()
-
-    for opt in [WidgetTeamOption.galatasaray, .fenerbahce, .besiktas, .trabzonspor, .konyaspor, .goztepe, .basaksehir, .samsunspor] {
-        if opt.matchKeywords.contains(where: { kw in
-            kw.count <= 3
-                ? (firstMatch?.homeShort.lowercased() == kw || firstMatch?.awayShort.lowercased() == kw)
-                : hay.contains(kw)
-        }) {
-            return paletteForTeamKey(opt.rawValue)
-        }
-    }
-    return paletteForTeamKey("default")
+private func normalizeTR(_ s: String) -> String {
+    s.lowercased()
+        .replacingOccurrences(of: "ğ", with: "g")
+        .replacingOccurrences(of: "ü", with: "u")
+        .replacingOccurrences(of: "ş", with: "s")
+        .replacingOccurrences(of: "ı", with: "i")
+        .replacingOccurrences(of: "ö", with: "o")
+        .replacingOccurrences(of: "ç", with: "c")
 }
 
-private func matchesTeam(_ match: WidgetMatch, option: WidgetTeamOption) -> Bool {
-    guard option != .all else { return true }
-    let home = (match.homeName ?? "").lowercased()
-    let away = (match.awayName ?? "").lowercased()
-    let hShort = match.homeShort.lowercased()
-    let aShort = match.awayShort.lowercased()
-    return option.matchKeywords.contains { kw in
-        if kw.count <= 3 {
-            return hShort == kw || aShort == kw
-        }
-        return home.contains(kw) || away.contains(kw)
-    }
+private func matchesTeamKey(_ match: WidgetMatch, key: String) -> Bool {
+    if key.isEmpty || key == "all" { return true }
+    let normKey = normalizeTR(key)
+    let home = normalizeTR(match.homeName)
+    let away = normalizeTR(match.awayName)
+    let homeShort = normalizeTR(match.homeShort)
+    let awayShort = normalizeTR(match.awayShort)
+    let homeId = normalizeTR(match.homeId ?? "")
+    let awayId = normalizeTR(match.awayId ?? "")
+
+    if homeId == normKey || awayId == normKey { return true }
+    if home.contains(normKey) || away.contains(normKey) { return true }
+    if normKey.contains("basaksehir") && (home.contains("istanbul bb") || away.contains("istanbul bb")) { return true }
+    return homeShort == normKey || awayShort == normKey
 }
 
-// MARK: - Veri Modelleri
+struct TeamRecentResultItem: Codable, Identifiable {
+    let id: String
+    let opponent: String
+    let homeAway: String
+    let teamScore: Int
+    let opponentScore: Int
+    let result: String // "W", "D", "L"
+    let kickoffUTC: String
+    let league: String
+}
+
 struct WidgetMatch: Codable, Identifiable {
     let id: String
-    let homeName: String?
-    let awayName: String?
+    let homeId: String?
+    let awayId: String?
+    let homeName: String
+    let awayName: String
     let homeShort: String
     let awayShort: String
-    let league: String?
+    let league: String
     let leagueName: String
-    let kickoffUTC: String?
+    let kickoffUTC: String
     let kickoffText: String
     let channel: String
-    let isFreeToAir: Bool?
-    let isFavorite: Bool?
+    let isFreeToAir: Bool
+    let isFavorite: Bool
+    let status: String?
+    let homeScore: Int?
+    let awayScore: Int?
+    let displayClock: String?
 
     var kickoffDate: Date? {
-        guard let kickoffUTC else { return nil }
-        return parseISODate(kickoffUTC)
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: kickoffUTC) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: kickoffUTC)
     }
 
-    var displayHome: String {
-        (homeName?.isEmpty == false) ? homeName! : homeShort
-    }
-
-    var displayAway: String {
-        (awayName?.isEmpty == false) ? awayName! : awayShort
-    }
-
-    var shortHome: String {
-        homeShort.isEmpty ? String(displayHome.prefix(3)).uppercased() : homeShort
-    }
-
-    var shortAway: String {
-        awayShort.isEmpty ? String(displayAway.prefix(3)).uppercased() : awayShort
-    }
-
-    var dateLabel: String {
+    var shortDateTR: String {
         guard let d = kickoffDate else { return kickoffText }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "tr_TR")
-        f.timeZone = TimeZone(identifier: "Europe/Istanbul") ?? TimeZone(secondsFromGMT: 3 * 3600)
-        f.dateFormat = "d MMM EEE"
-        return f.string(from: d)
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "tr_TR")
+        df.timeZone = TimeZone(identifier: "Europe/Istanbul")
+        df.dateFormat = "d MMM EEE"
+        return df.string(from: d).replacingOccurrences(of: ".", with: "")
     }
 
-    var timeLabel: String {
-        guard let d = kickoffDate else {
-            let comps = kickoffText.split(separator: " ")
-            return comps.last.map(String.init) ?? ""
+    var timeTR: String {
+        guard let d = kickoffDate else { return "" }
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "tr_TR")
+        df.timeZone = TimeZone(identifier: "Europe/Istanbul")
+        df.dateFormat = "HH:mm"
+        return df.string(from: d)
+    }
+
+    var countdownTR: String {
+        if let st = status, st == "live" {
+            return displayClock.map { "CANLI \($0)" } ?? "CANLI"
         }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "tr_TR")
-        f.timeZone = TimeZone(identifier: "Europe/Istanbul") ?? TimeZone(secondsFromGMT: 3 * 3600)
-        f.dateFormat = "HH:mm"
-        return f.string(from: d)
+        guard let d = kickoffDate else { return "" }
+        let diff = Int(d.timeIntervalSinceNow)
+        if diff <= -6300 { return "Maç bitti" }
+        if diff <= 0 { return "CANLI" }
+        let days = diff / 86400
+        let hours = (diff % 86400) / 3600
+        if days >= 1 { return "\(days) gün kaldı" }
+        if hours >= 1 { return "\(hours) saat kaldı" }
+        let mins = max(1, (diff % 3600) / 60)
+        return "\(mins) dk kaldı"
+    }
+
+    var shortChannel: String {
+        if channel.lowercased().contains("bein") { return "beIN Sports" }
+        if channel.lowercased().contains("trt") && channel.lowercased().contains("tabii") { return "TRT/tabii" }
+        return channel
+    }
+
+    func opponentAndVenue(forTeamKey key: String) -> (opponent: String, venue: String) {
+        let normKey = normalizeTR(key)
+        if !normKey.isEmpty && normKey != "all" {
+            let hMatch = normalizeTR(homeId ?? "") == normKey
+                || normalizeTR(homeName).contains(normKey)
+                || (normKey.contains("basaksehir") && normalizeTR(homeName).contains("istanbul bb"))
+            if hMatch {
+                return (awayName, "iç saha")
+            }
+            let aMatch = normalizeTR(awayId ?? "") == normKey
+                || normalizeTR(awayName).contains(normKey)
+                || (normKey.contains("basaksehir") && normalizeTR(awayName).contains("istanbul bb"))
+            if aMatch {
+                return (homeName, "deplasman")
+            }
+        }
+        return ("\(homeName) - \(awayName)", "")
     }
 }
 
 struct WidgetSharedPayload: Codable {
-    let updatedAt: String?
-    let language: String?
-    let favoriteIds: [String]?
+    let updatedAt: String
+    let language: String
+    let favoriteIds: [String]
+    let selectedTeamId: String?
+    let selectedTeamName: String?
+    let recentResults: [String: [TeamRecentResultItem]]?
     let matches: [WidgetMatch]
 }
 
 private struct RemoteTeam: Codable {
-    let id: String?
+    let id: String
     let name: String
-    let shortName: String?
+    let shortName: String
     let country: String?
 }
 
@@ -259,254 +313,259 @@ private struct RemoteMatchItem: Codable {
     let kickoffUTC: String
     let channel: String
     let isFreeToAir: Bool?
+    let status: String?
+    let homeScore: Int?
+    let awayScore: Int?
+    let displayClock: String?
 }
 
 private struct RemoteMatchesPayload: Codable {
     let updatedAt: String?
+    let season: String?
     let matches: [RemoteMatchItem]
+    let recentResults: [String: [TeamRecentResultItem]]?
 }
 
-private func parseISODate(_ value: String) -> Date? {
-    let isoFrac = ISO8601DateFormatter()
-    isoFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    if let d = isoFrac.date(from: value) {
-        return d
+private func leagueDisplayName(_ key: String) -> String {
+    switch key {
+    case "super_lig": return "Süper Lig"
+    case "champions_league": return "Şampiyonlar Ligi"
+    case "europa_league": return "Avrupa Ligi"
+    case "conference_league": return "Konferans Ligi"
+    case "turkish_cup": return "Ziraat Türkiye Kupası"
+    case "super_cup": return "Süper Kupa"
+    default: return "Futbol"
     }
+}
+
+private func formatKickoffTR(_ iso: String) -> String {
+    let parser = ISO8601DateFormatter()
+    parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let date = parser.date(from: iso) ?? {
+        parser.formatOptions = [.withInternetDateTime]
+        return parser.date(from: iso)
+    }()
+    guard let d = date else { return iso }
+    let df = DateFormatter()
+    df.locale = Locale(identifier: "tr_TR")
+    df.timeZone = TimeZone(identifier: "Europe/Istanbul")
+    df.dateFormat = "d MMM HH:mm"
+    return df.string(from: d)
+}
+
+private func convertRemoteToWidget(_ remote: RemoteMatchesPayload, favorites: [String]) -> ([WidgetMatch], [String: [TeamRecentResultItem]]) {
+    let cutoff = Date().addingTimeInterval(-120 * 60)
     let iso = ISO8601DateFormatter()
     iso.formatOptions = [.withInternetDateTime]
-    return iso.date(from: value)
-}
 
-private func leagueDisplayName(_ league: String) -> String {
-    switch league {
-    case "super_lig":
-        return "Süper Lig"
-    case "champions_league":
-        return "Şampiyonlar Ligi"
-    case "europa_league":
-        return "Avrupa Ligi"
-    case "conference_league":
-        return "Konferans Ligi"
-    case "turkish_cup":
-        return "Türkiye Kupası"
-    case "super_cup":
-        return "Süper Kupa"
-    default:
-        return "Maç"
-    }
-}
-
-private func formatIstanbulText(_ isoString: String) -> String {
-    guard let date = parseISODate(isoString) else { return isoString }
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "tr_TR")
-    f.timeZone = TimeZone(identifier: "Europe/Istanbul") ?? TimeZone(secondsFromGMT: 3 * 3600)
-    f.dateFormat = "d MMM HH:mm"
-    return f.string(from: date)
-}
-
-private func convertRemotePayload(_ remote: RemoteMatchesPayload, now: Date) -> [WidgetMatch] {
-    let cutoff = now.addingTimeInterval(-110 * 60)
     let sorted = remote.matches.sorted { $0.kickoffUTC < $1.kickoffUTC }
-    let upcoming = sorted.filter { item in
-        guard let d = parseISODate(item.kickoffUTC) else { return true }
+    let upcoming = sorted.filter {
+        guard let d = iso.date(from: $0.kickoffUTC) else { return true }
         return d >= cutoff
     }
     let source = upcoming.isEmpty ? sorted : upcoming
-    return source.map { item in
-        let isTR = item.homeTeam.country == "TR" || item.awayTeam.country == "TR"
-        let homeShort = (item.homeTeam.shortName?.isEmpty == false)
-            ? item.homeTeam.shortName!
-            : String(item.homeTeam.name.prefix(3)).uppercased()
-        let awayShort = (item.awayTeam.shortName?.isEmpty == false)
-            ? item.awayTeam.shortName!
-            : String(item.awayTeam.name.prefix(3)).uppercased()
+    let favSet = Set(favorites)
+
+    let converted = source.map { m in
+        let isFav = favSet.contains(m.homeTeam.id) || favSet.contains(m.awayTeam.id)
         return WidgetMatch(
-            id: item.id,
-            homeName: item.homeTeam.name,
-            awayName: item.awayTeam.name,
-            homeShort: homeShort,
-            awayShort: awayShort,
-            league: item.league,
-            leagueName: leagueDisplayName(item.league),
-            kickoffUTC: item.kickoffUTC,
-            kickoffText: formatIstanbulText(item.kickoffUTC),
-            channel: item.channel,
-            isFreeToAir: item.isFreeToAir,
-            isFavorite: isTR
+            id: m.id,
+            homeId: m.homeTeam.id,
+            awayId: m.awayTeam.id,
+            homeName: m.homeTeam.name,
+            awayName: m.awayTeam.name,
+            homeShort: m.homeTeam.shortName,
+            awayShort: m.awayTeam.shortName,
+            league: m.league,
+            leagueName: leagueDisplayName(m.league),
+            kickoffUTC: m.kickoffUTC,
+            kickoffText: formatKickoffTR(m.kickoffUTC),
+            channel: m.channel,
+            isFreeToAir: m.isFreeToAir ?? false,
+            isFavorite: isFav,
+            status: m.status,
+            homeScore: m.homeScore,
+            awayScore: m.awayScore,
+            displayClock: m.displayClock
         )
     }
+    return (converted, remote.recentResults ?? [:])
 }
 
-private func countdownLabel(for match: WidgetMatch, now: Date) -> String? {
-    guard let kickoff = match.kickoffDate else { return nil }
-    let diff = Int(kickoff.timeIntervalSince(now))
-    if diff <= -6300 { return nil }
-    if diff <= 0 { return "Canlı" }
-    let days = diff / 86400
-    let hours = (diff % 86400) / 3600
-    let mins = max(1, (diff % 3600) / 60)
-    if days > 0 { return "\(days) gün kaldı" }
-    if hours > 0 { return "\(hours) saat kaldı" }
-    return "\(mins) dk kaldı"
-}
-
-// MARK: - Timeline Provider
 struct NextMatchEntry: TimelineEntry {
     let date: Date
-    let selectedTeam: WidgetTeamOption
+    let activeTeamKey: String
+    let activeTeamName: String
     let matches: [WidgetMatch]
-    let isPlaceholderData: Bool
+    let recentResults: [TeamRecentResultItem]
 }
 
 struct NextMatchProvider: AppIntentTimelineProvider {
-    private static let samples = [
-        WidgetMatch(
-            id: "sample-1",
-            homeName: "Gaziantep FK",
-            awayName: "Galatasaray",
-            homeShort: "GFK",
-            awayShort: "GS",
-            league: "super_lig",
-            leagueName: "Süper Lig",
-            kickoffUTC: "2027-01-15T17:00:00Z",
-            kickoffText: "15 Oca 20:00",
-            channel: "beIN Sports 1",
-            isFreeToAir: false,
-            isFavorite: true
-        ),
-        WidgetMatch(
-            id: "sample-2",
-            homeName: "Galatasaray",
-            awayName: "Feyenoord",
-            homeShort: "GS",
-            awayShort: "FEY",
-            league: "champions_league",
-            leagueName: "Şampiyonlar Ligi",
-            kickoffUTC: "2027-01-19T17:45:00Z",
-            kickoffText: "19 Oca 20:45",
-            channel: "TRT 1",
-            isFreeToAir: true,
-            isFavorite: true
-        ),
-        WidgetMatch(
-            id: "sample-3",
-            homeName: "Çorum FK",
-            awayName: "Galatasaray",
-            homeShort: "COR",
-            awayShort: "GS",
-            league: "super_lig",
-            leagueName: "Süper Lig",
-            kickoffUTC: "2027-01-23T13:00:00Z",
-            kickoffText: "23 Oca 16:00",
-            channel: "beIN Sports 1",
-            isFreeToAir: false,
-            isFavorite: true
-        ),
-    ]
+    private let defaultFavorites = ["galatasaray", "fenerbahce", "besiktas"]
 
-    private func filterForTeam(_ list: [WidgetMatch], team: WidgetTeamOption) -> [WidgetMatch] {
-        guard team != .all else { return Array(list.prefix(8)) }
-        let filtered = list.filter { matchesTeam($0, option: team) }
-        return filtered.isEmpty ? Array(list.prefix(8)) : Array(filtered.prefix(8))
+    private func loadAppGroupPayload() -> WidgetSharedPayload? {
+        guard let defaults = UserDefaults(suiteName: appGroupID),
+              let raw = defaults.string(forKey: storageKey),
+              let data = raw.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(WidgetSharedPayload.self, from: data)
     }
 
-    private func loadAppGroupMatches(now: Date) -> [WidgetMatch]? {
-        guard
-            let defaults = UserDefaults(suiteName: appGroupID),
-            let raw = defaults.string(forKey: widgetStorageKey),
-            let data = raw.data(using: .utf8),
-            let payload = try? JSONDecoder().decode(WidgetSharedPayload.self, from: data),
-            !payload.matches.isEmpty
-        else {
-            return nil
+    private func loadAppSelectedTeamKey(from payload: WidgetSharedPayload?) -> String {
+        if let defaults = UserDefaults(suiteName: appGroupID),
+           let key = defaults.string(forKey: selectedTeamKey),
+           !key.isEmpty {
+            return key
         }
-
-        let cutoff = now.addingTimeInterval(-110 * 60)
-        let upcoming = payload.matches.filter { match in
-            guard let kickoffDate = match.kickoffDate else { return true }
-            return kickoffDate >= cutoff
-        }
-        return upcoming.isEmpty ? payload.matches : upcoming
+        return payload?.selectedTeamId ?? "all"
     }
 
-    private func loadCachedRemoteMatches(now: Date) -> [WidgetMatch]? {
-        guard
-            let data = UserDefaults.standard.data(forKey: remoteMatchesCacheKey),
-            let remote = try? JSONDecoder().decode(RemoteMatchesPayload.self, from: data),
-            !remote.matches.isEmpty
-        else {
-            return nil
+    private func loadCachedRemote() -> RemoteMatchesPayload? {
+        if let defaults = UserDefaults(suiteName: appGroupID),
+           let raw = defaults.string(forKey: cachedRemoteKey),
+           let data = raw.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode(RemoteMatchesPayload.self, from: data) {
+            return decoded
         }
-        return convertRemotePayload(remote, now: now)
+        if let raw = UserDefaults.standard.string(forKey: cachedRemoteKey),
+           let data = raw.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode(RemoteMatchesPayload.self, from: data) {
+            return decoded
+        }
+        return nil
     }
 
-    private func fetchRemoteMatches(now: Date, completion: @escaping ([WidgetMatch]?) -> Void) {
-        guard let url = URL(string: remoteMatchesURLString) else {
-            completion(nil)
-            return
+    private func saveCachedRemote(_ data: Data) {
+        guard let str = String(data: data, encoding: .utf8) else { return }
+        if let defaults = UserDefaults(suiteName: appGroupID) {
+            defaults.set(str, forKey: cachedRemoteKey)
         }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        URLSession.shared.dataTask(with: request) { data, response, error in
-            guard
-                error == nil,
-                let http = response as? HTTPURLResponse,
-                (200...299).contains(http.statusCode),
-                let data = data,
-                let remote = try? JSONDecoder().decode(RemoteMatchesPayload.self, from: data),
-                !remote.matches.isEmpty
-            else {
-                completion(nil)
-                return
+        UserDefaults.standard.set(str, forKey: cachedRemoteKey)
+    }
+
+    private func filterForTeam(_ list: [WidgetMatch], teamKey: String, favorites: [String]) -> [WidgetMatch] {
+        if !teamKey.isEmpty && teamKey != "all" {
+            let matched = list.filter { matchesTeamKey($0, key: teamKey) }
+            if !matched.isEmpty { return matched }
+        }
+        let favSet = Set(favorites)
+        let favs = list.filter {
+            $0.isFavorite || favSet.contains($0.homeId ?? "") || favSet.contains($0.awayId ?? "")
+        }
+        let others = list.filter {
+            !($0.isFavorite || favSet.contains($0.homeId ?? "") || favSet.contains($0.awayId ?? ""))
+        }
+        return favs.isEmpty ? list : (favs + others)
+    }
+
+    private func resolveTeamKey(intent: SelectTeamIntent, appPayload: WidgetSharedPayload?) -> String {
+        if intent.team == .appDefault {
+            return loadAppSelectedTeamKey(from: appPayload)
+        }
+        return intent.team.rawValue
+    }
+
+    private func resolveRecentResults(
+        teamKey: String,
+        allResults: [String: [TeamRecentResultItem]]
+    ) -> [TeamRecentResultItem] {
+        let normKey = normalizeTR(teamKey)
+        guard !normKey.isEmpty, normKey != "all" else { return [] }
+        if let exact = allResults[teamKey], !exact.isEmpty { return exact }
+        if let exactNorm = allResults[normKey], !exactNorm.isEmpty { return exactNorm }
+        for (k, v) in allResults where normalizeTR(k).contains(normKey) || normKey.contains(normalizeTR(k)) {
+            if !v.isEmpty { return v }
+        }
+        return []
+    }
+
+    private func buildEntry(
+        intent: SelectTeamIntent,
+        appPayload: WidgetSharedPayload?,
+        remote: RemoteMatchesPayload?
+    ) -> NextMatchEntry {
+        let favs = appPayload?.favoriteIds ?? defaultFavorites
+        let teamKey = resolveTeamKey(intent: intent, appPayload: appPayload)
+
+        var pool: [WidgetMatch] = []
+        var allRecent: [String: [TeamRecentResultItem]] = [:]
+
+        if let r = remote {
+            let (converted, rr) = convertRemoteToWidget(r, favorites: favs)
+            pool = converted
+            allRecent = rr
+        } else if let p = appPayload, !p.matches.isEmpty {
+            pool = p.matches
+            allRecent = p.recentResults ?? [:]
+        }
+
+        if allRecent.isEmpty, let rr = appPayload?.recentResults {
+            allRecent = rr
+        }
+
+        let ordered = filterForTeam(pool, teamKey: teamKey, favorites: favs)
+        let recent = resolveRecentResults(teamKey: teamKey, allResults: allRecent)
+        let teamName: String
+        if let first = ordered.first, teamKey != "all" {
+            let normKey = normalizeTR(teamKey)
+            if normalizeTR(first.homeId ?? "") == normKey || normalizeTR(first.homeName).contains(normKey) {
+                teamName = first.homeName
+            } else if normalizeTR(first.awayId ?? "") == normKey || normalizeTR(first.awayName).contains(normKey) {
+                teamName = first.awayName
+            } else {
+                teamName = appPayload?.selectedTeamName ?? teamKey
             }
-            UserDefaults.standard.set(data, forKey: remoteMatchesCacheKey)
-            completion(convertRemotePayload(remote, now: now))
-        }.resume()
+        } else {
+            teamName = "MatchDial"
+        }
+
+        return NextMatchEntry(
+            date: Date(),
+            activeTeamKey: teamKey,
+            activeTeamName: teamName,
+            matches: ordered,
+            recentResults: Array(recent.suffix(5))
+        )
+    }
+
+    private func fetchRemoteFixtures() async -> RemoteMatchesPayload? {
+        guard let url = URL(string: remoteMatchesURLString) else { return nil }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        do {
+            let (data, response) = try await URLSession.shared.data(for: req)
+            if let http = response as? HTTPURLResponse, http.statusCode == 200,
+               let decoded = try? JSONDecoder().decode(RemoteMatchesPayload.self, from: data) {
+                saveCachedRemote(data)
+                return decoded
+            }
+        } catch {
+            // Fall back to cache / App Group
+        }
+        return nil
     }
 
     func placeholder(in context: Context) -> NextMatchEntry {
-        NextMatchEntry(date: Date(), selectedTeam: .galatasaray, matches: Self.samples, isPlaceholderData: true)
+        NextMatchEntry(
+            date: Date(),
+            activeTeamKey: "galatasaray",
+            activeTeamName: "Galatasaray",
+            matches: [],
+            recentResults: []
+        )
     }
 
     func snapshot(for configuration: SelectTeamIntent, in context: Context) async -> NextMatchEntry {
-        let now = Date()
-        let team = configuration.team
-        if let cached = loadCachedRemoteMatches(now: now) {
-            return NextMatchEntry(date: now, selectedTeam: team, matches: filterForTeam(cached, team: team), isPlaceholderData: false)
-        }
-        if let groupMatches = loadAppGroupMatches(now: now) {
-            return NextMatchEntry(date: now, selectedTeam: team, matches: filterForTeam(groupMatches, team: team), isPlaceholderData: false)
-        }
-        return NextMatchEntry(date: now, selectedTeam: team, matches: Self.samples, isPlaceholderData: true)
+        let appPayload = loadAppGroupPayload()
+        let cached = loadCachedRemote()
+        return buildEntry(intent: configuration, appPayload: appPayload, remote: cached)
     }
 
     func timeline(for configuration: SelectTeamIntent, in context: Context) async -> Timeline<NextMatchEntry> {
-        let now = Date()
-        let team = configuration.team
-        let nextRefresh = Calendar.current.date(byAdding: .minute, value: 30, to: now) ?? now.addingTimeInterval(1800)
-
-        let remoteMatches = await withCheckedContinuation { continuation in
-            fetchRemoteMatches(now: now) { result in
-                continuation.resume(returning: result)
-            }
-        }
-
-        if let remoteMatches, !remoteMatches.isEmpty {
-            let entry = NextMatchEntry(date: now, selectedTeam: team, matches: filterForTeam(remoteMatches, team: team), isPlaceholderData: false)
-            return Timeline(entries: [entry], policy: .after(nextRefresh))
-        }
-        if let cached = loadCachedRemoteMatches(now: now) {
-            let entry = NextMatchEntry(date: now, selectedTeam: team, matches: filterForTeam(cached, team: team), isPlaceholderData: false)
-            return Timeline(entries: [entry], policy: .after(nextRefresh))
-        }
-        if let groupMatches = loadAppGroupMatches(now: now) {
-            let entry = NextMatchEntry(date: now, selectedTeam: team, matches: filterForTeam(groupMatches, team: team), isPlaceholderData: false)
-            return Timeline(entries: [entry], policy: .after(nextRefresh))
-        }
-        let retry = Calendar.current.date(byAdding: .minute, value: 10, to: now) ?? now.addingTimeInterval(600)
-        let entry = NextMatchEntry(date: now, selectedTeam: team, matches: Self.samples, isPlaceholderData: true)
-        return Timeline(entries: [entry], policy: .after(retry))
+        let appPayload = loadAppGroupPayload()
+        let remote = await fetchRemoteFixtures() ?? loadCachedRemote()
+        let entry = buildEntry(intent: configuration, appPayload: appPayload, remote: remote)
+        let nextRefresh = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date().addingTimeInterval(1800)
+        return Timeline(entries: [entry], policy: .after(nextRefresh))
     }
 }
 
@@ -517,328 +576,424 @@ struct MatchDialWidgetBundle: WidgetBundle {
     }
 }
 
-// MARK: - Görünümler
 struct NextMatchWidgetView: View {
-    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetFamily) var family
     let entry: NextMatchEntry
 
-    var body: some View {
-        let palette = resolvedPalette(selected: entry.selectedTeam, firstMatch: entry.matches.first)
+    private var palette: TeamPalette {
+        if entry.activeTeamKey != "all" {
+            return paletteForTeamKey(entry.activeTeamKey)
+        }
+        if let first = entry.matches.first {
+            return paletteForTeamKey(first.homeName + " " + first.awayName)
+        }
+        return paletteForTeamKey("default")
+    }
 
+    var body: some View {
         switch family {
-        case .systemLarge, .systemExtraLarge:
-            largeView(palette: palette)
+        case .accessoryRectangular:
+            accessoryRectangularView
+        case .accessoryInline:
+            accessoryInlineView
+        case .systemSmall:
+            smallView(palette: palette)
         case .systemMedium:
             mediumView(palette: palette)
-        case .accessoryRectangular:
-            rectangularView
-        case .accessoryInline:
-            inlineView
+        case .systemLarge, .systemExtraLarge:
+            largeView(palette: palette)
         default:
-            smallView(palette: palette)
+            mediumView(palette: palette)
         }
     }
 
-    private func opponentLabel(for match: WidgetMatch) -> String {
-        guard entry.selectedTeam != .all else {
-            return "\(match.displayHome) – \(match.displayAway)"
-        }
-        let home = match.displayHome.lowercased()
-        let isHomeSelected = entry.selectedTeam.matchKeywords.contains { kw in
-            kw.count <= 3 ? match.shortHome.lowercased() == kw : home.contains(kw)
-        }
-        return isHomeSelected ? match.displayAway : match.displayHome
-    }
-
-    private func matchContextLine(for match: WidgetMatch) -> String {
-        guard entry.selectedTeam != .all else {
-            return "\(match.leagueName), \(match.channel)"
-        }
-        let home = match.displayHome.lowercased()
-        let isHomeSelected = entry.selectedTeam.matchKeywords.contains { kw in
-            kw.count <= 3 ? match.shortHome.lowercased() == kw : home.contains(kw)
-        }
-        let venue = isHomeSelected ? "iç saha" : "deplasman"
-        return "\(match.leagueName), \(venue), \(match.channel)"
-    }
-
-    // Küçük (Small)
-    private func smallView(palette: TeamPalette) -> some View {
-        VStack(spacing: 0) {
-            if let first = entry.matches.first {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(first.leagueName)
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(palette.accentInk.opacity(0.82))
-                        .lineLimit(1)
-                    Text(first.displayHome)
-                        .font(.system(size: 15, weight: .heavy, design: .rounded))
-                        .foregroundStyle(palette.accentInk)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    Text(first.displayAway)
-                        .font(.system(size: 15, weight: .heavy, design: .rounded))
-                        .foregroundStyle(palette.accentInk)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(palette.accentBg)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(first.timeLabel)
-                            .font(.system(size: 20, weight: .heavy, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.darkInk)
-                        Spacer(minLength: 4)
-                        Text(first.dateLabel)
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .foregroundStyle(palette.darkMuted)
-                            .lineLimit(1)
-                    }
-                    Text(first.channel)
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(first.isFreeToAir == true ? palette.accentBg : palette.darkMuted)
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(palette.darkBg)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    // Orta (Medium) — Sol koyu fikstür, Sağ parlak ana maç
-    private func mediumView(palette: TeamPalette) -> some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 11) {
-                let upcoming = Array(entry.matches.dropFirst().prefix(2))
-                ForEach(upcoming) { match in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(opponentLabel(for: match))
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
-                            .foregroundStyle(palette.darkInk)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                        Text("\(match.dateLabel) • \(match.timeLabel)")
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.darkMuted)
-                            .lineLimit(1)
-                        Text(match.channel)
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .foregroundStyle(match.isFreeToAir == true ? palette.accentBg : palette.darkMuted.opacity(0.9))
-                            .lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(palette.darkBg)
-
-            if let first = entry.matches.first {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(first.leagueName)
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(palette.accentInk.opacity(0.82))
-                        .lineLimit(1)
-                    Text(first.channel)
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(palette.accentInk)
-                        .lineLimit(1)
-
-                    Spacer(minLength: 4)
-
-                    Text(first.displayHome)
-                        .font(.system(size: 16, weight: .heavy, design: .rounded))
-                        .foregroundStyle(palette.accentInk)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    Text(first.displayAway)
-                        .font(.system(size: 16, weight: .heavy, design: .rounded))
-                        .foregroundStyle(palette.accentInk)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-
-                    Spacer(minLength: 4)
-
-                    Text(first.dateLabel)
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(palette.accentInk.opacity(0.82))
-                        .lineLimit(1)
-                    Text(first.timeLabel)
-                        .font(.system(size: 26, weight: .heavy, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(palette.accentInk)
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 13)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(palette.accentBg)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    // Büyük (Large) — Üst parlak ana maç, Alt koyu fikstür listesi
-    private func largeView(palette: TeamPalette) -> some View {
-        VStack(spacing: 0) {
-            if let first = entry.matches.first {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(first.leagueName)
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                .foregroundStyle(palette.accentInk.opacity(0.82))
-                                .lineLimit(1)
-                            Text(first.displayHome)
-                                .font(.system(size: 22, weight: .heavy, design: .rounded))
-                                .foregroundStyle(palette.accentInk)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                            Text(first.displayAway)
-                                .font(.system(size: 22, weight: .heavy, design: .rounded))
-                                .foregroundStyle(palette.accentInk)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                        }
-                        Spacer(minLength: 8)
-                        VStack(alignment: .trailing, spacing: 1) {
-                            Text(first.channel)
-                                .font(.system(size: 13, weight: .bold, design: .rounded))
-                                .foregroundStyle(palette.accentInk)
-                                .lineLimit(1)
-                            Text(first.dateLabel)
-                                .font(.system(size: 13, weight: .medium, design: .rounded))
-                                .foregroundStyle(palette.accentInk.opacity(0.85))
-                                .lineLimit(1)
-                            Text(first.timeLabel)
-                                .font(.system(size: 36, weight: .heavy, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(palette.accentInk)
-                                .lineLimit(1)
-                        }
-                    }
-
-                    if let cd = countdownLabel(for: first, now: entry.date) {
-                        Text(cd)
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundStyle(palette.accentInk.opacity(0.9))
-                    }
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 16)
-                .padding(.bottom, 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(palette.accentBg)
-
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("Fikstür")
-                            .font(.system(size: 17, weight: .heavy, design: .rounded))
-                            .foregroundStyle(palette.darkInk)
-                        Spacer()
-                        Image(systemName: "sportscourt.fill")
-                            .font(.system(size: 13))
-                            .foregroundStyle(palette.darkMuted)
-                    }
-
-                    let upcoming = Array(entry.matches.dropFirst().prefix(5))
-                    VStack(spacing: 11) {
-                        ForEach(upcoming) { match in
-                            HStack(alignment: .center, spacing: 8) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(opponentLabel(for: match))
-                                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                                        .foregroundStyle(palette.darkInk)
-                                        .lineLimit(1)
-                                    Text(matchContextLine(for: match))
-                                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                                        .foregroundStyle(palette.darkMuted)
-                                        .lineLimit(1)
-                                }
-                                Spacer(minLength: 6)
-                                VStack(alignment: .trailing, spacing: 1) {
-                                    Text(match.dateLabel)
-                                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                                        .foregroundStyle(palette.darkInk)
-                                        .lineLimit(1)
-                                    Text(match.timeLabel)
-                                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                                        .monospacedDigit()
-                                        .foregroundStyle(palette.darkMuted)
-                                        .lineLimit(1)
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 14)
-                .padding(.bottom, 12)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(palette.darkBg)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var rectangularView: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let first = entry.matches.first {
-                HStack(spacing: 4) {
-                    Image(systemName: "sportscourt.fill")
-                        .font(.system(size: 9))
-                    Text(first.leagueName)
-                        .font(.caption2.weight(.bold))
-                        .lineLimit(1)
-                }
-                .foregroundStyle(.secondary)
-                Text("\(first.shortHome) – \(first.shortAway)")
-                    .font(.headline.weight(.heavy))
-                    .lineLimit(1)
-                Text("\(first.dateLabel) \(first.timeLabel) • \(first.channel)")
-                    .font(.caption2.weight(.medium))
-                    .monospacedDigit()
-                    .lineLimit(1)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var inlineView: some View {
-        if let first = entry.matches.first {
-            Text("\(first.shortHome)-\(first.shortAway) • \(first.channel)")
+    private var accessoryInlineView: some View {
+        if let m = entry.matches.first {
+            Text("\(m.homeShort)-\(m.awayShort) \(m.timeTR) • \(m.shortChannel)")
         } else {
             Text("MatchDial")
         }
     }
+
+    private var accessoryRectangularView: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let m = entry.matches.first {
+                Text(m.leagueName)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Text("\(m.homeName) - \(m.awayName)")
+                    .font(.caption.bold())
+                    .lineLimit(1)
+                Text("\(m.shortDateTR) \(m.timeTR) • \(m.shortChannel)")
+                    .font(.caption2)
+                    .lineLimit(1)
+            } else {
+                Text("MatchDial")
+                    .font(.headline)
+                Text("Güncel maç yok")
+                    .font(.caption2)
+            }
+        }
+        .containerBackground(for: .widget) { Color.clear }
+    }
+
+    // Small: Two-tone horizontal split matching the same theme
+    private func smallView(palette: TeamPalette) -> some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 3) {
+                if let m = entry.matches.first {
+                    Text(m.leagueName)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(palette.accentMuted)
+                        .lineLimit(1)
+                    Text(m.homeName)
+                        .font(.system(size: 14, weight: .heavy))
+                        .foregroundStyle(palette.accentText)
+                        .lineLimit(1)
+                    Text(m.awayName)
+                        .font(.system(size: 14, weight: .heavy))
+                        .foregroundStyle(palette.accentText)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(m.shortDateTR)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(palette.accentMuted)
+                        Spacer()
+                        Text(m.timeTR)
+                            .font(.system(size: 20, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.accentText)
+                    }
+                } else {
+                    Text("MatchDial")
+                        .font(.system(size: 14, weight: .heavy))
+                        .foregroundStyle(palette.accentText)
+                    Spacer()
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(palette.accentBg)
+
+            VStack(alignment: .leading, spacing: 2) {
+                if let m = entry.matches.first {
+                    Text(m.shortChannel)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(palette.darkText)
+                        .lineLimit(1)
+                    Text(m.countdownTR)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(palette.darkMuted)
+                } else {
+                    Text("Veri bekleniyor")
+                        .font(.system(size: 10))
+                        .foregroundStyle(palette.darkMuted)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(palette.darkBg)
+        }
+        .containerBackground(for: .widget) { palette.darkBg }
+    }
+
+    // Medium (matches IMG_4110): Left dark upcoming list, Right accent next match
+    private func mediumView(palette: TeamPalette) -> some View {
+        HStack(spacing: 0) {
+            // Left panel: Dark fixture preview
+            VStack(alignment: .leading, spacing: 0) {
+                let upcoming = Array(entry.matches.dropFirst().prefix(2))
+                if upcoming.isEmpty {
+                    Text("Yaklaşan maçlar\ngüncelleniyor")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.darkMuted)
+                } else {
+                    VStack(alignment: .leading, spacing: 11) {
+                        ForEach(upcoming) { item in
+                            let info = item.opponentAndVenue(forTeamKey: entry.activeTeamKey)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(info.opponent)
+                                    .font(.system(size: 13.5, weight: .bold))
+                                    .foregroundStyle(palette.darkText)
+                                    .lineLimit(1)
+                                Text("\(item.shortDateTR) \(item.timeTR)")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.darkMuted)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                }
+                Spacer(minLength: 4)
+                HStack(spacing: 14) {
+                    Spacer()
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(palette.darkMuted.opacity(0.65))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(palette.darkMuted.opacity(0.85))
+                    Spacer()
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(palette.darkBg)
+
+            // Right panel: Bright accent next match hero
+            VStack(alignment: .leading, spacing: 2) {
+                if let m = entry.matches.first {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(m.leagueName)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(palette.accentMuted)
+                                .lineLimit(1)
+                            Text(m.shortChannel)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(palette.accentText)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(palette.accentText.opacity(0.75))
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Text(m.homeName)
+                        .font(.system(size: 15.5, weight: .heavy))
+                        .foregroundStyle(palette.accentText)
+                        .lineLimit(1)
+                    Text(m.awayName)
+                        .font(.system(size: 15.5, weight: .heavy))
+                        .foregroundStyle(palette.accentText)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 4)
+
+                    Text(m.shortDateTR)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(palette.accentMuted)
+                    Text(m.timeTR)
+                        .font(.system(size: 27, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.accentText)
+                } else {
+                    Text("MatchDial")
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundStyle(palette.accentText)
+                    Text("Fikstür yükleniyor")
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.accentMuted)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(palette.accentBg)
+        }
+        .containerBackground(for: .widget) { palette.darkBg }
+    }
+
+    // Large (matches IMG_4111 & IMG_4112): Top accent next-match card + Bottom dark form & fixture list
+    private func largeView(palette: TeamPalette) -> some View {
+        VStack(spacing: 0) {
+            // Top Accent Header (~32% height)
+            VStack(alignment: .leading, spacing: 0) {
+                if let m = entry.matches.first {
+                    HStack(alignment: .top, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(m.leagueName)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(palette.accentMuted)
+                                .lineLimit(1)
+                            Text(m.homeName)
+                                .font(.system(size: 19, weight: .heavy))
+                                .foregroundStyle(palette.accentText)
+                                .lineLimit(1)
+                            Text(m.awayName)
+                                .font(.system(size: 19, weight: .heavy))
+                                .foregroundStyle(palette.accentText)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 6)
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(m.shortChannel)
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(palette.accentText)
+                                .lineLimit(1)
+                            Text(m.shortDateTR)
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(palette.accentMuted)
+                            Text(m.timeTR)
+                                .font(.system(size: 29, weight: .heavy, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(palette.accentText)
+                        }
+                    }
+
+                    Spacer(minLength: 6)
+
+                    Text(m.countdownTR)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(palette.accentText.opacity(0.9))
+                } else {
+                    Text("MatchDial")
+                        .font(.system(size: 20, weight: .heavy))
+                        .foregroundStyle(palette.accentText)
+                    Text("Uygulamadan takım seç veya yenile")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.accentMuted)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(height: 112)
+            .background(palette.accentBg)
+
+            // Bottom Dark Body: Optional Son 5 maç bar (IMG_4112) + Fikstür list (IMG_4111)
+            VStack(alignment: .leading, spacing: 10) {
+                if !entry.recentResults.isEmpty {
+                    let wins = entry.recentResults.filter { $0.result == "W" }.count
+                    let draws = entry.recentResults.filter { $0.result == "D" }.count
+                    let losses = entry.recentResults.filter { $0.result == "L" }.count
+                    let total = max(1, entry.recentResults.count)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            Text("Son \(entry.recentResults.count) maç")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(palette.darkMuted)
+                            Spacer(minLength: 4)
+                            ForEach(entry.recentResults) { r in
+                                let isWin = r.result == "W"
+                                Text("\(r.teamScore)–\(r.opponentScore)")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(isWin ? palette.accentText : palette.darkText)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(isWin ? palette.accentBg : Color.clear)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .stroke(isWin ? palette.accentBg : palette.darkText.opacity(0.65), lineWidth: 1.1)
+                                    )
+                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            }
+                        }
+
+                        Text("\(wins) galibiyet, \(draws) beraberlik, \(losses) mağlubiyet")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(palette.darkMuted)
+
+                        GeometryReader { geo in
+                            let wRatio = CGFloat(wins) / CGFloat(total)
+                            let dRatio = CGFloat(draws) / CGFloat(total)
+                            HStack(spacing: 2) {
+                                if wins > 0 {
+                                    RoundedRectangle(cornerRadius: 2)
+                                        .fill(palette.accentBg)
+                                        .frame(width: max(6, geo.size.width * wRatio - 2))
+                                }
+                                if draws > 0 {
+                                    RoundedRectangle(cornerRadius: 2)
+                                        .fill(palette.darkText.opacity(0.45))
+                                        .frame(width: max(6, geo.size.width * dRatio - 2))
+                                }
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(palette.darkText.opacity(0.18))
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
+                        .frame(height: 5)
+                    }
+                }
+
+                // Fikstür Header
+                HStack {
+                    Text("Fikstür")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(palette.darkText)
+                    Spacer()
+                    HStack(spacing: 14) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(palette.darkMuted.opacity(0.65))
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(palette.darkMuted.opacity(0.85))
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(palette.darkMuted.opacity(0.85))
+                    }
+                }
+
+                let rowLimit = entry.recentResults.isEmpty ? 5 : 4
+                let upcoming = Array(entry.matches.dropFirst().prefix(rowLimit))
+                if upcoming.isEmpty {
+                    Text("Başka yaklaşan maç bulunamadı.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.darkMuted)
+                } else {
+                    VStack(spacing: entry.recentResults.isEmpty ? 11 : 8) {
+                        ForEach(upcoming) { item in
+                            let info = item.opponentAndVenue(forTeamKey: entry.activeTeamKey)
+                            let metaParts = [item.leagueName, info.venue, item.shortChannel]
+                                .filter { !$0.isEmpty }
+                                .joined(separator: ", ")
+                            HStack(alignment: .center, spacing: 8) {
+                                VStack(alignment: .leading, spacing: 1.5) {
+                                    Text(info.opponent)
+                                        .font(.system(size: 13.5, weight: .bold))
+                                        .foregroundStyle(palette.darkText)
+                                        .lineLimit(1)
+                                    Text(metaParts)
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(palette.darkMuted)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 4)
+                                VStack(alignment: .trailing, spacing: 1.5) {
+                                    Text(item.shortDateTR)
+                                        .font(.system(size: 11.5, weight: .bold))
+                                        .foregroundStyle(palette.darkText)
+                                        .lineLimit(1)
+                                    Text(item.timeTR)
+                                        .font(.system(size: 11.5, weight: .medium))
+                                        .monospacedDigit()
+                                        .foregroundStyle(palette.darkMuted)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(palette.darkBg)
+        }
+        .containerBackground(for: .widget) { palette.darkBg }
+    }
 }
 
 struct NextMatchWidget: Widget {
-    let kind = "MatchDialNextMatch"
+    let kind: String = "MatchDialNextMatch"
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: SelectTeamIntent.self, provider: NextMatchProvider()) { entry in
-            let palette = resolvedPalette(selected: entry.selectedTeam, firstMatch: entry.matches.first)
             NextMatchWidgetView(entry: entry)
-                .containerBackground(for: .widget) {
-                    palette.darkBg
-                }
+                .contentMarginsDisabled()
         }
         .configurationDisplayName("MatchDial")
-        .description("Seçtiğiniz takımın renkleriyle sıradaki maç ve fikstürü gösterir.")
+        .description("Seçtiğin takımın sonraki maçını, son form durumunu, fikstürünü ve yayın kanalını gösterir.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .accessoryRectangular, .accessoryInline])
-        .contentMarginsDisabled()
     }
 }
