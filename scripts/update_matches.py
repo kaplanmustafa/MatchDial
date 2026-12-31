@@ -411,6 +411,66 @@ def fetch_espn_recent_results(overrides: dict) -> dict[str, list[dict]]:
     return trimmed
 
 
+
+def fetch_espn_standings() -> dict[str, dict]:
+    """ESPN Süper Lig puan durumunu (sıra, puan, O/G/B/M, averaj) alır."""
+    url = "https://site.api.espn.com/apis/v2/sports/soccer/tur.1/standings"
+    try:
+        payload = http_get_json(url)
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        print(f"ESPN puan durumu hatası: {exc}", file=sys.stderr)
+        return {}
+
+    children = payload.get("children") or []
+    if not children:
+        return {}
+    entries = (children[0].get("standings") or {}).get("entries") or []
+
+    def _stat_int(stats_map: dict, key: str, default: int = 0) -> int:
+        val = stats_map.get(key)
+        if val is None or val == "":
+            return default
+        try:
+            return int(float(str(val).replace("+", "").strip()))
+        except (ValueError, TypeError):
+            return default
+
+    standings: dict[str, dict] = {}
+    rows: list[tuple[int, str, dict]] = []
+    for entry in entries:
+        team = entry.get("team") or {}
+        name = (team.get("shortDisplayName") or team.get("displayName") or "").strip()
+        if not name:
+            continue
+        tid = slugify(name)
+        stats_map = {
+            s.get("name"): (s.get("displayValue") if s.get("displayValue") is not None else s.get("value"))
+            for s in (entry.get("stats") or [])
+            if isinstance(s, dict) and s.get("name")
+        }
+        rank = _stat_int(stats_map, "rank", 0)
+        row = {
+            "teamId": tid,
+            "name": name,
+            "rank": rank,
+            "played": _stat_int(stats_map, "gamesPlayed"),
+            "wins": _stat_int(stats_map, "wins"),
+            "draws": _stat_int(stats_map, "ties"),
+            "losses": _stat_int(stats_map, "losses"),
+            "points": _stat_int(stats_map, "points"),
+            "goalsFor": _stat_int(stats_map, "pointsFor"),
+            "goalsAgainst": _stat_int(stats_map, "pointsAgainst"),
+            "goalDiff": _stat_int(stats_map, "pointDifferential"),
+        }
+        rows.append((rank or 999, tid, row))
+
+    for _, tid, row in sorted(rows, key=lambda x: (x[0], -x[2]["points"], -x[2]["goalDiff"])):
+        standings[tid] = row
+
+    print(f"ESPN puan durumu: {len(standings)} takım alındı.")
+    return standings
+
+
 def fetch_thesportsdb_league(league_key: str, league_id: str, overrides: dict) -> list[dict]:
     url = f"https://www.thesportsdb.com/api/v1/json/123/eventsnextleague.php?id={league_id}"
     try:
@@ -620,12 +680,14 @@ def main() -> int:
         print("Filtreleme sonrası güncel maç kalmadı; mevcut data/matches.json korundu.")
         return 0
     recent_results = fetch_espn_recent_results(overrides)
+    standings = fetch_espn_standings()
     updated = {
         "updatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "season": "2026-2027",
         "sourceNote": source_note,
         "matches": matches,
         "recentResults": recent_results,
+        "standings": standings,
     }
     DATA_PATH.write_text(json.dumps(updated, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Güncellendi: {len(matches)} gerçek maç ({source_note}).")

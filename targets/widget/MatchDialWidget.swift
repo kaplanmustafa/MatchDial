@@ -6,7 +6,44 @@ private let appGroupID = "group.com.kaplanmustafa.matchdial"
 private let storageKey = "widget_payload_v1"
 private let selectedTeamKey = "widget_selected_team_v1"
 private let cachedRemoteKey = "widget_remote_cache_v2"
+private let fixtureOffsetKey = "widget_fixture_offset_v1"
 private let remoteMatchesURLString = "https://raw.githubusercontent.com/kaplanmustafa/MatchDial/main/data/matches.json"
+
+struct PrevFixturePageIntent: AppIntent {
+    static var title: LocalizedStringResource = "Önceki Fikstür"
+    static var description = IntentDescription("Fikstür listesinde bir önceki maça gider.")
+
+    func perform() async throws -> some IntentResult {
+        let defaults = UserDefaults(suiteName: appGroupID) ?? UserDefaults.standard
+        let current = defaults.integer(forKey: fixtureOffsetKey)
+        defaults.set(max(0, current - 1), forKey: fixtureOffsetKey)
+        WidgetCenter.shared.reloadTimelines(ofKind: "MatchDialNextMatch")
+        return .result()
+    }
+}
+
+struct NextFixturePageIntent: AppIntent {
+    static var title: LocalizedStringResource = "Sonraki Fikstür"
+    static var description = IntentDescription("Fikstür listesinde bir sonraki maça gider.")
+
+    func perform() async throws -> some IntentResult {
+        let defaults = UserDefaults(suiteName: appGroupID) ?? UserDefaults.standard
+        let current = defaults.integer(forKey: fixtureOffsetKey)
+        defaults.set(min(12, current + 1), forKey: fixtureOffsetKey)
+        WidgetCenter.shared.reloadTimelines(ofKind: "MatchDialNextMatch")
+        return .result()
+    }
+}
+
+struct RefreshWidgetIntent: AppIntent {
+    static var title: LocalizedStringResource = "Fikstürü Yenile"
+    static var description = IntentDescription("Maç, skor ve kanal verilerini yeniden çeker.")
+
+    func perform() async throws -> some IntentResult {
+        WidgetCenter.shared.reloadTimelines(ofKind: "MatchDialNextMatch")
+        return .result()
+    }
+}
 
 enum WidgetTeamOption: String, AppEnum {
     case appDefault = "app_default"
@@ -189,6 +226,20 @@ private func matchesTeamKey(_ match: WidgetMatch, key: String) -> Bool {
     return homeShort == normKey || awayShort == normKey
 }
 
+struct TeamStandingItem: Codable {
+    let teamId: String
+    let name: String
+    let rank: Int
+    let played: Int
+    let wins: Int
+    let draws: Int
+    let losses: Int
+    let points: Int
+    let goalsFor: Int?
+    let goalsAgainst: Int?
+    let goalDiff: Int?
+}
+
 struct TeamRecentResultItem: Codable, Identifiable {
     let id: String
     let opponent: String
@@ -248,7 +299,11 @@ struct WidgetMatch: Codable, Identifiable {
 
     var countdownTR: String {
         if let st = status, st == "live" {
-            return displayClock.map { "CANLI \($0)" } ?? "CANLI"
+            let sc = (homeScore != nil && awayScore != nil) ? " \(homeScore!)-\(awayScore!)" : ""
+            return displayClock.map { "CANLI \($0)\(sc)" } ?? "CANLI\(sc)"
+        }
+        if status == "finished", let h = homeScore, let a = awayScore {
+            return "MS \(h)-\(a)"
         }
         guard let d = kickoffDate else { return "" }
         let diff = Int(d.timeIntervalSinceNow)
@@ -295,6 +350,7 @@ struct WidgetSharedPayload: Codable {
     let selectedTeamId: String?
     let selectedTeamName: String?
     let recentResults: [String: [TeamRecentResultItem]]?
+    let standings: [String: TeamStandingItem]?
     let matches: [WidgetMatch]
 }
 
@@ -324,6 +380,7 @@ private struct RemoteMatchesPayload: Codable {
     let season: String?
     let matches: [RemoteMatchItem]
     let recentResults: [String: [TeamRecentResultItem]]?
+    let standings: [String: TeamStandingItem]?
 }
 
 private func leagueDisplayName(_ key: String) -> String {
@@ -398,6 +455,8 @@ struct NextMatchEntry: TimelineEntry {
     let activeTeamName: String
     let matches: [WidgetMatch]
     let recentResults: [TeamRecentResultItem]
+    let standing: TeamStandingItem?
+    let fixtureOffset: Int
 }
 
 struct NextMatchProvider: AppIntentTimelineProvider {
@@ -478,6 +537,30 @@ struct NextMatchProvider: AppIntentTimelineProvider {
         return []
     }
 
+    private func resolveStanding(
+        teamKey: String,
+        allStandings: [String: TeamStandingItem]
+    ) -> TeamStandingItem? {
+        let normKey = normalizeTR(teamKey)
+        guard !normKey.isEmpty, normKey != "all" else { return nil }
+        if let exact = allStandings[teamKey] { return exact }
+        if let exactNorm = allStandings[normKey] { return exactNorm }
+        for (k, v) in allStandings where normalizeTR(k).contains(normKey) || normKey.contains(normalizeTR(k)) {
+            return v
+        }
+        return nil
+    }
+
+    private func loadFixtureOffset(maxOffset: Int) -> Int {
+        let defaults = UserDefaults(suiteName: appGroupID) ?? UserDefaults.standard
+        let raw = defaults.integer(forKey: fixtureOffsetKey)
+        let clamped = max(0, min(raw, max(0, maxOffset)))
+        if clamped != raw {
+            defaults.set(clamped, forKey: fixtureOffsetKey)
+        }
+        return clamped
+    }
+
     private func buildEntry(
         intent: SelectTeamIntent,
         appPayload: WidgetSharedPayload?,
@@ -488,22 +571,31 @@ struct NextMatchProvider: AppIntentTimelineProvider {
 
         var pool: [WidgetMatch] = []
         var allRecent: [String: [TeamRecentResultItem]] = [:]
+        var allStandings: [String: TeamStandingItem] = [:]
 
         if let r = remote {
             let (converted, rr) = convertRemoteToWidget(r, favorites: favs)
             pool = converted
             allRecent = rr
+            allStandings = r.standings ?? [:]
         } else if let p = appPayload, !p.matches.isEmpty {
             pool = p.matches
             allRecent = p.recentResults ?? [:]
+            allStandings = p.standings ?? [:]
         }
 
         if allRecent.isEmpty, let rr = appPayload?.recentResults {
             allRecent = rr
         }
+        if allStandings.isEmpty, let st = appPayload?.standings {
+            allStandings = st
+        }
 
         let ordered = filterForTeam(pool, teamKey: teamKey, favorites: favs)
         let recent = resolveRecentResults(teamKey: teamKey, allResults: allRecent)
+        let standing = resolveStanding(teamKey: teamKey, allStandings: allStandings)
+        let maxOffset = max(0, ordered.count - 2)
+        let offset = loadFixtureOffset(maxOffset: maxOffset)
         let teamName: String
         if let first = ordered.first, teamKey != "all" {
             let normKey = normalizeTR(teamKey)
@@ -523,7 +615,9 @@ struct NextMatchProvider: AppIntentTimelineProvider {
             activeTeamKey: teamKey,
             activeTeamName: teamName,
             matches: ordered,
-            recentResults: Array(recent.suffix(5))
+            recentResults: Array(recent.suffix(5)),
+            standing: standing,
+            fixtureOffset: offset
         )
     }
 
@@ -550,7 +644,9 @@ struct NextMatchProvider: AppIntentTimelineProvider {
             activeTeamKey: "galatasaray",
             activeTeamName: "Galatasaray",
             matches: [],
-            recentResults: []
+            recentResults: [],
+            standing: nil,
+            fixtureOffset: 0
         )
     }
 
@@ -704,7 +800,9 @@ struct NextMatchWidgetView: View {
         HStack(spacing: 0) {
             // Left panel: Dark fixture preview
             VStack(alignment: .leading, spacing: 0) {
-                let upcoming = Array(entry.matches.dropFirst().prefix(2))
+                let futureAll = Array(entry.matches.dropFirst())
+                let startIdx = min(entry.fixtureOffset, max(0, futureAll.count - 1))
+                let upcoming = Array(futureAll.dropFirst(startIdx).prefix(2))
                 if upcoming.isEmpty {
                     Text("Yaklaşan maçlar\ngüncelleniyor")
                         .font(.system(size: 12, weight: .medium))
@@ -730,12 +828,20 @@ struct NextMatchWidgetView: View {
                 Spacer(minLength: 4)
                 HStack(spacing: 14) {
                     Spacer()
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(palette.darkMuted.opacity(0.65))
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(palette.darkMuted.opacity(0.85))
+                    Button(intent: PrevFixturePageIntent()) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(palette.darkMuted.opacity(entry.fixtureOffset > 0 ? 0.9 : 0.4))
+                            .padding(4)
+                    }
+                    .buttonStyle(.plain)
+                    Button(intent: NextFixturePageIntent()) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(palette.darkMuted.opacity(entry.fixtureOffset + 2 < max(0, entry.matches.count - 1) ? 0.9 : 0.4))
+                            .padding(4)
+                    }
+                    .buttonStyle(.plain)
                     Spacer()
                 }
             }
@@ -758,9 +864,13 @@ struct NextMatchWidgetView: View {
                                 .lineLimit(1)
                         }
                         Spacer(minLength: 4)
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(palette.accentText.opacity(0.75))
+                        Button(intent: RefreshWidgetIntent()) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(palette.accentText.opacity(0.75))
+                                .padding(3)
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     Spacer(minLength: 4)
@@ -838,9 +948,18 @@ struct NextMatchWidgetView: View {
 
                     Spacer(minLength: 6)
 
-                    Text(m.countdownTR)
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(palette.accentText.opacity(0.9))
+                    HStack(spacing: 8) {
+                        Text(m.countdownTR)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(palette.accentText.opacity(0.9))
+                        if let st = entry.standing, st.rank > 0 {
+                            Spacer(minLength: 4)
+                            Text("Ligde \(st.rank). • \(st.points)p")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(palette.accentMuted)
+                                .lineLimit(1)
+                        }
+                    }
                 } else {
                     Text("MatchDial")
                         .font(.system(size: 20, weight: .heavy))
@@ -920,21 +1039,35 @@ struct NextMatchWidgetView: View {
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(palette.darkText)
                     Spacer()
-                    HStack(spacing: 14) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(palette.darkMuted.opacity(0.65))
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(palette.darkMuted.opacity(0.85))
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(palette.darkMuted.opacity(0.85))
+                    HStack(spacing: 10) {
+                        Button(intent: PrevFixturePageIntent()) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(palette.darkMuted.opacity(entry.fixtureOffset > 0 ? 0.9 : 0.4))
+                                .padding(4)
+                        }
+                        .buttonStyle(.plain)
+                        Button(intent: NextFixturePageIntent()) {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(palette.darkMuted.opacity(entry.fixtureOffset + (entry.recentResults.isEmpty ? 5 : 4) < max(0, entry.matches.count - 1) ? 0.9 : 0.4))
+                                .padding(4)
+                        }
+                        .buttonStyle(.plain)
+                        Button(intent: RefreshWidgetIntent()) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(palette.darkMuted.opacity(0.85))
+                                .padding(4)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
 
                 let rowLimit = entry.recentResults.isEmpty ? 5 : 4
-                let upcoming = Array(entry.matches.dropFirst().prefix(rowLimit))
+                let futureAll = Array(entry.matches.dropFirst())
+                let startIdx = min(entry.fixtureOffset, max(0, futureAll.count - 1))
+                let upcoming = Array(futureAll.dropFirst(startIdx).prefix(rowLimit))
                 if upcoming.isEmpty {
                     Text("Başka yaklaşan maç bulunamadı.")
                         .font(.system(size: 12))
