@@ -17,7 +17,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -212,19 +212,40 @@ def fetch_thesportsdb(overrides: dict) -> list[dict]:
     return matches
 
 
+def _api_football_call(url: str, headers: dict, label: str) -> list[dict]:
+    try:
+        payload = http_get_json(url, headers=headers)
+    except urllib.error.URLError as exc:
+        print(f"API-Football ağ hatası ({label}): {exc}")
+        return []
+
+    errors = payload.get("errors")
+    if errors:
+        print(f"API-Football yanıt hatası ({label}): {json.dumps(errors, ensure_ascii=False)}")
+    rows = payload.get("response") or []
+    print(f"API-Football ({label}): {len(rows)} maç döndü.")
+    return rows
+
+
 def fetch_api_football(api_key: str, overrides: dict) -> list[dict]:
     matches = []
     headers = {"x-apisports-key": api_key, "Accept": "application/json"}
-    season = datetime.now(timezone.utc).year if datetime.now(timezone.utc).month >= 7 else datetime.now(timezone.utc).year - 1
-    for league_key, league_id in API_FOOTBALL_LEAGUES.items():
-        url = f"https://v3.football.api-sports.io/fixtures?league={league_id}&season={season}&next=15"
-        try:
-            payload = http_get_json(url, headers=headers)
-        except urllib.error.URLError as exc:
-            print(f"API-Football hatası ({league_key}): {exc}", file=sys.stderr)
-            continue
+    now = datetime.now(timezone.utc)
+    season = now.year if now.month >= 7 else now.year - 1
+    date_from = now.strftime("%Y-%m-%d")
+    date_to = (now + timedelta(days=30)).strftime("%Y-%m-%d")
 
-        for row in payload.get("response") or []:
+    for league_key, league_id in API_FOOTBALL_LEAGUES.items():
+        url_next = f"https://v3.football.api-sports.io/fixtures?league={league_id}&season={season}&next=15"
+        rows = _api_football_call(url_next, headers, f"{league_key}/next")
+        if not rows:
+            url_range = (
+                f"https://v3.football.api-sports.io/fixtures"
+                f"?league={league_id}&season={season}&from={date_from}&to={date_to}"
+            )
+            rows = _api_football_call(url_range, headers, f"{league_key}/range")
+
+        for row in rows:
             fix = row.get("fixture") or {}
             teams = row.get("teams") or {}
             league = row.get("league") or {}
