@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { upcomingFixtures } from "./fixtures";
 import { t, LanguageCode } from "../i18n/translations";
 import { MatchesPayload, MatchItem, TeamRecentResult } from "../types/match";
 
@@ -73,8 +74,8 @@ function matchesSelectedTeam(match: MatchItem, teamId: string | null): boolean {
   if (!teamId) return true;
   const target = teamId.toLowerCase();
   return (
-    match.homeTeam.id.toLowerCase().includes(target) ||
-    match.awayTeam.id.toLowerCase().includes(target)
+    match.homeTeam.id.toLowerCase() === target ||
+    match.awayTeam.id.toLowerCase() === target
   );
 }
 
@@ -85,19 +86,12 @@ export function buildWidgetPayload(
   selectedTeamId: string | null = null,
   selectedTeamName: string | null = null
 ): WidgetSharedPayload {
-  const cutoffMs = Date.now() - 120 * 60 * 1000;
-  const sorted = [...payload.matches].sort((a, b) => a.kickoffUTC.localeCompare(b.kickoffUTC));
-  const upcoming = sorted.filter((m) => {
-    const ms = new Date(m.kickoffUTC).getTime();
-    return Number.isNaN(ms) || ms >= cutoffMs;
-  });
-
-  const sourceList = upcoming.length > 0 ? upcoming : sorted;
+  const sourceList = upcomingFixtures(payload.matches, Date.now());
 
   let ordered: MatchItem[];
   if (selectedTeamId) {
     const teamGames = sourceList.filter((m) => matchesSelectedTeam(m, selectedTeamId));
-    ordered = teamGames.length > 0 ? teamGames : sourceList;
+    ordered = teamGames;
   } else {
     const favMatches = sourceList.filter((m) => isFavoriteMatch(m, favorites));
     const otherMatches = sourceList.filter((m) => !isFavoriteMatch(m, favorites));

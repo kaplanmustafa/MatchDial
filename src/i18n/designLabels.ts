@@ -156,6 +156,8 @@ const labels = {
     "Aftraptijd voorbij",
     "مر وقت البداية",
     "開始時刻経過"
-  ]
+  ],
+  "shareMatch": ["Maçı paylaş","Share match","Spiel teilen","Partager le match","Compartir partido","Condividi partita","Compartilhar jogo","Wedstrijd delen","مشاركة المباراة","試合を共有"],
+  "shareError": ["Paylaşım açılamadı. Tekrar deneyin.","Could not open sharing. Try again.","Teilen nicht möglich. Erneut versuchen.","Partage impossible. Réessayez.","No se pudo compartir. Inténtalo de nuevo.","Impossibile condividere. Riprova.","Não foi possível compartilhar. Tente novamente.","Delen mislukt. Probeer opnieuw.","تعذرت المشاركة. حاول مجددًا.","共有できませんでした。再試行してください。"]
 };
 export function designLabel(lang: LanguageCode, key: keyof typeof labels): string { return labels[key][Math.max(0, languages.indexOf(lang))]; }

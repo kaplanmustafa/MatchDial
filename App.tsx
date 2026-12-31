@@ -1,10 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Alert,
+  AppState,
   FlatList,
   Modal,
   Pressable,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -18,9 +21,10 @@ import { StatusBar } from "expo-status-bar";
 import seedMatches from "./data/matches.json";
 import { DS, Palette, ThemeMode } from "./src/theme/designSystem";
 import { LANGUAGE_OPTIONS, LanguageCode, t } from "./src/i18n/translations";
-import { LeagueKey, MatchesPayload, MatchItem, TeamInfo, TeamRecentResult } from "./src/types/match";
+import { MatchesPayload, MatchItem, TeamInfo, TeamRecentResult } from "./src/types/match";
 import { designLabel } from "./src/i18n/designLabels";
 import { syncWidgetData } from "./src/utils/widgetSync";
+import { FixtureFilter, filterFixtures, istanbulDay, upcomingFixtures } from "./src/utils/fixtures";
 
 const REMOTE_URL = "https://raw.githubusercontent.com/kaplanmustafa/MatchDial/main/data/matches.json";
 const KEY_FAVS = "matchdial_favs_v1";
@@ -30,7 +34,7 @@ const KEY_CACHE = "matchdial_cache_v1";
 const KEY_WIDGET_TEAM = "matchdial_widget_team_v1";
 
 type Tab = "matches" | "teams" | "settings";
-type Filter = "all" | "favorites" | LeagueKey;
+type Filter = FixtureFilter;
 
 interface ClubPalette {
   accentBg: string;
@@ -320,6 +324,8 @@ function MatchDialApp() {
   const s = useMemo(() => makeStyles(ui), [ui]);
   const [teamSearch, setTeamSearch] = useState("");
   const [now, setNow] = useState(Date.now());
+  const inFlight = useRef(false);
+  const lastFetch = useRef(0);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(timer);
@@ -327,19 +333,31 @@ function MatchDialApp() {
   const d = (key: Parameters<typeof designLabel>[1]) => designLabel(lang, key);
 
   const loadRemote = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    lastFetch.current = Date.now();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
     setRefreshing(true);
     setSyncError(false);
     try {
-      const res = await fetch(REMOTE_URL, { headers: { Accept: "application/json" } });
+      const res = await fetch(REMOTE_URL, { headers: { Accept: "application/json", "Cache-Control": "no-cache" }, signal: controller.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as MatchesPayload;
-      if (Array.isArray(json.matches)) {
-        setPayload(json);
-        await AsyncStorage.setItem(KEY_CACHE, JSON.stringify(json));
+      if (Array.isArray(json.matches) && Number.isFinite(Date.parse(json.updatedAt))) {
+        setPayload(current => Date.parse(json.updatedAt) >= Date.parse(current.updatedAt) ? json : current);
+        const cache = await AsyncStorage.getItem(KEY_CACHE).catch(() => null);
+        let cachedTime = 0;
+        try { cachedTime = cache ? Date.parse(JSON.parse(cache).updatedAt) || 0 : 0; } catch { /* invalid cache */ }
+        if (Date.parse(json.updatedAt) >= Math.max(cachedTime, Date.parse((seedMatches as MatchesPayload).updatedAt) || 0)) {
+          await AsyncStorage.setItem(KEY_CACHE, JSON.stringify(json)).catch(() => undefined);
+        }
       } else { throw new Error("Invalid match data"); }
     } catch {
       setSyncError(true);
     } finally {
+      clearTimeout(timeout);
+      inFlight.current = false;
       setRefreshing(false);
     }
   }, []);
@@ -360,10 +378,10 @@ function MatchDialApp() {
         }
         if (th === "system" || th === "light" || th === "dark") setThemeMode(th);
         if (l && LANGUAGE_OPTIONS.some((o) => o.code === l)) setLang(l as LanguageCode);
-        if (wt && wt !== "all") setWidgetTeamId(wt);
+        if (wt && wt !== "all") { setWidgetTeamId(wt); setFilter("my_team"); }
         if (cache) {
           const parsedCache = JSON.parse(cache);
-          if (parsedCache && Array.isArray(parsedCache.matches)) setPayload(parsedCache);
+          if (parsedCache && Array.isArray(parsedCache.matches) && Date.parse(parsedCache.updatedAt) >= Date.parse((seedMatches as MatchesPayload).updatedAt)) setPayload(parsedCache);
         }
       } catch {
         // Keep bundled seed matches
@@ -373,6 +391,18 @@ function MatchDialApp() {
       }
     })();
   }, [loadRemote]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const refreshIfDue = () => {
+      if (AppState.currentState === "active" && Date.now() - lastFetch.current >= 5 * 60000) void loadRemote();
+    };
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "active") { setNow(Date.now()); refreshIfDue(); }
+    });
+    const timer = setInterval(refreshIfDue, 5 * 60000);
+    return () => { subscription.remove(); clearInterval(timer); };
+  }, [hydrated, loadRemote]);
 
   const selectedWidgetTeamName = useMemo(() => {
     if (!widgetTeamId) return null;
@@ -396,6 +426,8 @@ function MatchDialApp() {
 
   const selectWidgetTeam = async (id: string | null) => {
     setWidgetTeamId(id);
+    setFilter(id ? "my_team" : "all");
+    setSearch("");
     await AsyncStorage.setItem(KEY_WIDGET_TEAM, id ?? "all");
   };
 
@@ -422,15 +454,7 @@ function MatchDialApp() {
     });
   }, [payload]);
 
-  const sortedUpcoming = useMemo(() => {
-    const cutoff = now - 120 * 60 * 1000;
-    const sorted = [...payload.matches].sort((a, b) => a.kickoffUTC.localeCompare(b.kickoffUTC));
-    const up = sorted.filter((m) => {
-      const ms = new Date(m.kickoffUTC).getTime();
-      return Number.isNaN(ms) || ms >= cutoff;
-    });
-    return up;
-  }, [payload, now]);
+  const sortedUpcoming = useMemo(() => upcomingFixtures(payload.matches, now), [payload, now]);
 
   const heroMatch = useMemo(() => {
     if (widgetTeamId) {
@@ -450,44 +474,25 @@ function MatchDialApp() {
     return findRecentResults(payload, key);
   }, [payload, widgetTeamId, heroMatch, favorites]);
 
-  const filteredMatches = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return sortedUpcoming
-      .filter((m) => {
-        if (heroMatch && !q && filter === "all" && m.id === heroMatch.id) return false;
-        if (filter === "favorites") {
-          return favorites.includes(m.homeTeam.id) || favorites.includes(m.awayTeam.id);
-        }
-        if (filter !== "all" && m.league !== filter) return false;
-        return true;
-      })
-      .filter((m) => {
-        if (!q) return true;
-        return (
-          m.homeTeam.name.toLowerCase().includes(q) ||
-          m.awayTeam.name.toLowerCase().includes(q) ||
-          m.channel.toLowerCase().includes(q) ||
-          t(lang, `league_${m.league}`).toLowerCase().includes(q)
-        );
-      })
-      .filter((m) => {
-        // When a widget team is selected and filter is "all" and search is empty, keep user focused on their club first
-        if (!q && filter === "all" && widgetTeamId) {
-          return m.homeTeam.id === widgetTeamId || m.awayTeam.id === widgetTeamId;
-        }
-        return true;
-      });
-  }, [sortedUpcoming, filter, search, favorites, lang, heroMatch, widgetTeamId]);
+  const showHero = !search.trim() && (filter === "all" || filter === "my_team") && !!heroMatch;
+  const filteredMatches = useMemo(() => filterFixtures(sortedUpcoming, {
+    filter, selectedTeamId: widgetTeamId, favorites, query: search, now,
+    featuredId: showHero ? heroMatch?.id : undefined,
+    leagueName: league => t(lang, "league_" + league),
+  }), [sortedUpcoming, filter, widgetTeamId, favorites, search, now, showHero, heroMatch, lang]);
 
   const filters: { id: Filter; label: string }[] = [
-    { id: "all", label: widgetTeamId ? d("myTeam") : t(lang, "filter_all") },
+    ...(widgetTeamId ? [{ id: "my_team" as const, label: d("myTeam") }] : []),
+    { id: "all", label: t(lang, "filter_all") },
+    { id: "today", label: t(lang, "today") },
+    { id: "free", label: t(lang, "free_to_air") },
+    { id: "favorites", label: t(lang, "filter_favorites") },
     { id: "super_cup", label: t(lang, "league_super_cup") },
     { id: "turkish_cup", label: t(lang, "league_turkish_cup") },
     { id: "super_lig", label: t(lang, "league_super_lig") },
     { id: "champions_league", label: "UCL" },
     { id: "europa_league", label: "UEL" },
     { id: "conference_league", label: "UECL" },
-    { id: "favorites", label: t(lang, "filter_favorites") },
   ];
 
 
@@ -497,6 +502,23 @@ function MatchDialApp() {
     if (Number.isNaN(value.getTime())) return iso;
     try { return new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", weekday: "short", timeZone: "Europe/Istanbul" }).format(value); }
     catch { return formatDateTR(iso); }
+  };
+  const dayHeading = (iso: string) => {
+    const day = istanbulDay(iso);
+    if (day === istanbulDay(now)) return t(lang, "today") + " · " + date(iso);
+    if (day === istanbulDay(now + 86400000)) return t(lang, "tomorrow") + " · " + date(iso);
+    return date(iso);
+  };
+  const shareMatch = async (m: MatchItem) => {
+    const message = [
+      m.homeTeam.name + " – " + m.awayTeam.name,
+      t(lang, "league_" + m.league),
+      date(m.kickoffUTC) + " · " + formatTimeTR(m.kickoffUTC) + " (TR / UTC+3)",
+      t(lang, "channel") + ": " + m.channel + (m.isFreeToAir ? " · " + t(lang, "free_to_air") : ""),
+      m.stadium ? t(lang, "stadium") + ": " + m.stadium : null,
+      "MatchDial",
+    ].filter(Boolean).join("\n");
+    try { await Share.share({ message }); } catch { Alert.alert("MatchDial", d("shareError")); }
   };
   const score = (m: MatchItem) => m.homeScore != null && m.awayScore != null && (m.status === "live" || m.status === "finished");
   const countdown = (m: MatchItem) => {
@@ -569,7 +591,7 @@ function MatchDialApp() {
       {widgetTeamId && <Pressable accessibilityRole="button" onPress={() => setTab("teams")} style={[s.card,s.focusRow]}>
         {selectedTeam && badge(selectedTeam)}<View style={{flex:1}}><Text style={s.mutedSmall}>{d("myTeam")}</Text><Text style={s.strong}>{selectedWidgetTeamName}</Text></View><Text style={s.chevron}>›</Text>
       </Pressable>}
-      {!search && filter === "all" && heroMatch && <>
+      {showHero && heroMatch && <>
         {section(d("next"))}
         {matchCard(heroMatch)}
         {recentForm.length > 0 && <View style={[s.card,s.formCard]}>
@@ -586,9 +608,9 @@ function MatchDialApp() {
     </View>
   );
   const rowMatch = ({item:m,index}: {item:MatchItem;index:number}) => {
-    const showDate = index===0 || date(filteredMatches[index-1].kickoffUTC)!==date(m.kickoffUTC);
+    const showDate = index===0 || istanbulDay(filteredMatches[index-1].kickoffUTC)!==istanbulDay(m.kickoffUTC);
     return <View>
-      {showDate && <Text style={s.dateHeading}>{date(m.kickoffUTC)}</Text>}
+      {showDate && <Text style={s.dateHeading}>{dayHeading(m.kickoffUTC)}</Text>}
       <Pressable accessibilityRole="button" accessibilityLabel={m.homeTeam.name + " – " + m.awayTeam.name} onPress={() => setSelectedMatch(m)} style={({pressed}) => [s.card,s.matchRow,pressed && s.pressed]}>
         <View style={s.matchTeams}>
           <View style={s.inline}>{badge(m.homeTeam)}<Text style={s.rowTeam} numberOfLines={2}>{m.homeTeam.name}</Text>{score(m) && <Text style={s.strong}>{m.homeScore}</Text>}</View>
@@ -647,7 +669,8 @@ function MatchDialApp() {
                 {settingRow(d("date"),date(selectedMatch.kickoffUTC)+" · "+formatTimeTR(selectedMatch.kickoffUTC))}
                 {settingRow(t(lang,"channel"),selectedMatch.channel+(selectedMatch.isFreeToAir?" · "+t(lang,"free_to_air"):""))}
                 {selectedMatch.stadium&&settingRow(t(lang,"stadium"),selectedMatch.stadium)}
-                <Pressable accessibilityRole="button" onPress={()=>setSelectedMatch(null)} style={s.primary}><Text style={s.primaryText}>{t(lang,"close")}</Text></Pressable>
+                <Pressable accessibilityRole="button" onPress={()=>shareMatch(selectedMatch)} style={s.primary}><Text style={s.primaryText}>{d("shareMatch")}</Text></Pressable>
+                <Pressable accessibilityRole="button" onPress={()=>setSelectedMatch(null)} style={s.secondary}><Text style={s.secondaryText}>{t(lang,"close")}</Text></Pressable>
               </ScrollView>
             </SafeAreaView>}
           </View>
@@ -694,6 +717,7 @@ function makeStyles(p: Palette) {
     languageRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",padding:x.md,minHeight:48},borderTop:{borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:p.border},
     settingRow:{flexDirection:"row",alignItems:"flex-start",justifyContent:"space-between",gap:x.sm},settingValue:{...type.headline,color:p.textPrimary,textAlign:"right",flexShrink:1,maxWidth:"60%"},
     primary:{minHeight:48,backgroundColor:p.brand,borderRadius:r.md,alignItems:"center",justifyContent:"center",padding:x.sm},primaryText:{...type.headline,color:p.canvas,textAlign:"center"},
+    secondary:{minHeight:44,borderWidth:1,borderColor:p.border,borderRadius:r.md,alignItems:"center",justifyContent:"center",padding:x.sm},secondaryText:{...type.headline,color:p.textPrimary},
     modalBackdrop:{flex:1,backgroundColor:"rgba(0,0,0,0.55)",justifyContent:"flex-end"},sheet:{backgroundColor:p.surface,borderTopLeftRadius:r.xl,borderTopRightRadius:r.xl,maxHeight:"85%"},sheetContent:{padding:x.lg,gap:x.md},sheetHandle:{width:36,height:4,borderRadius:2,backgroundColor:p.border,alignSelf:"center"},
     tabBar:{flexDirection:"row",borderTopColor:p.border,borderTopWidth:StyleSheet.hairlineWidth,backgroundColor:p.canvas,paddingHorizontal:x.md,paddingTop:x.xs},
     tabItem:{flex:1,alignItems:"center",justifyContent:"center",minHeight:58,gap:3},tabIcon:{width:52,height:30,borderRadius:r.pill,alignItems:"center",justifyContent:"center"},tabIconActive:{backgroundColor:p.brandSoft},tabGlyph:{fontSize:23,color:p.textSecondary},tabGlyphActive:{color:p.brand},tabLabel:{...type.caption,color:p.textSecondary},pressed:{opacity:.72}
