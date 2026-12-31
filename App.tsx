@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  FlatList,
   Modal,
   Pressable,
   RefreshControl,
@@ -15,9 +16,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Localization from "expo-localization";
 import { StatusBar } from "expo-status-bar";
 import seedMatches from "./data/matches.json";
-import { ThemeMode } from "./src/theme/designSystem";
+import { DS, Palette, ThemeMode } from "./src/theme/designSystem";
 import { LANGUAGE_OPTIONS, LanguageCode, t } from "./src/i18n/translations";
 import { LeagueKey, MatchesPayload, MatchItem, TeamInfo, TeamRecentResult } from "./src/types/match";
+import { designLabel } from "./src/i18n/designLabels";
 import { syncWidgetData } from "./src/utils/widgetSync";
 
 const REMOTE_URL = "https://raw.githubusercontent.com/kaplanmustafa/MatchDial/main/data/matches.json";
@@ -232,8 +234,8 @@ function formatTimeTR(iso: string): string {
 function countdownLabel(iso: string, status?: string, clock?: string | null): string {
   if (status === "live") return clock ? `CANLI ${clock}` : "CANLI";
   const diffSec = Math.floor((new Date(iso).getTime() - Date.now()) / 1000);
-  if (diffSec <= -6300) return "Maç bitti";
-  if (diffSec <= 0) return "CANLI";
+  if (status === "finished") return "Maç bitti";
+  if (diffSec <= 0) return "Başlama saati geçti";
   const days = Math.floor(diffSec / 86400);
   const hours = Math.floor((diffSec % 86400) / 3600);
   if (days >= 1) return `${days} gün kaldı`;
@@ -314,31 +316,15 @@ function MatchDialApp() {
   const isDark = themeMode === "system" ? systemScheme === "dark" : themeMode === "dark";
   const club = useMemo(() => getClubPalette(widgetTeamId), [widgetTeamId]);
 
-  // Cohesive app surface palette driven by light/dark + active club
-  const ui = useMemo(() => {
-    if (isDark) {
-      return {
-        bg: "#0B0E12",
-        card: "#141921",
-        cardElevated: "#1C232E",
-        border: "rgba(255,255,255,0.08)",
-        text: "#F5F7FA",
-        textMuted: "rgba(245,247,250,0.62)",
-        tabBar: "#10141B",
-        free: "#3DD180",
-      };
-    }
-    return {
-      bg: "#F2F4F7",
-      card: "#FFFFFF",
-      cardElevated: "#E8ECF1",
-      border: "rgba(15,23,42,0.08)",
-      text: "#0F172A",
-      textMuted: "#5B6678",
-      tabBar: "#FFFFFF",
-      free: "#108A48",
-    };
-  }, [isDark]);
+  const ui = isDark ? DS.palettes.dark : DS.palettes.light;
+  const s = useMemo(() => makeStyles(ui), [ui]);
+  const [teamSearch, setTeamSearch] = useState("");
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const d = (key: Parameters<typeof designLabel>[1]) => designLabel(lang, key);
 
   const loadRemote = useCallback(async () => {
     setRefreshing(true);
@@ -350,7 +336,7 @@ function MatchDialApp() {
       if (Array.isArray(json.matches)) {
         setPayload(json);
         await AsyncStorage.setItem(KEY_CACHE, JSON.stringify(json));
-      }
+      } else { throw new Error("Invalid match data"); }
     } catch {
       setSyncError(true);
     } finally {
@@ -437,21 +423,21 @@ function MatchDialApp() {
   }, [payload]);
 
   const sortedUpcoming = useMemo(() => {
-    const cutoff = Date.now() - 120 * 60 * 1000;
+    const cutoff = now - 120 * 60 * 1000;
     const sorted = [...payload.matches].sort((a, b) => a.kickoffUTC.localeCompare(b.kickoffUTC));
     const up = sorted.filter((m) => {
       const ms = new Date(m.kickoffUTC).getTime();
       return Number.isNaN(ms) || ms >= cutoff;
     });
-    return up.length > 0 ? up : sorted;
-  }, [payload]);
+    return up;
+  }, [payload, now]);
 
   const heroMatch = useMemo(() => {
     if (widgetTeamId) {
       const wt = sortedUpcoming.find(
         (m) => m.homeTeam.id === widgetTeamId || m.awayTeam.id === widgetTeamId
       );
-      if (wt) return wt;
+      return wt;
     }
     return (
       sortedUpcoming.find((m) => favorites.includes(m.homeTeam.id) || favorites.includes(m.awayTeam.id)) ??
@@ -460,9 +446,9 @@ function MatchDialApp() {
   }, [sortedUpcoming, widgetTeamId, favorites]);
 
   const recentForm = useMemo(() => {
-    const key = widgetTeamId ?? heroMatch?.homeTeam.id ?? null;
+    const key = widgetTeamId ?? (heroMatch && favorites.includes(heroMatch.awayTeam.id) ? heroMatch.awayTeam.id : heroMatch?.homeTeam.id) ?? null;
     return findRecentResults(payload, key);
-  }, [payload, widgetTeamId, heroMatch]);
+  }, [payload, widgetTeamId, heroMatch, favorites]);
 
   const filteredMatches = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -494,721 +480,222 @@ function MatchDialApp() {
   }, [sortedUpcoming, filter, search, favorites, lang, heroMatch, widgetTeamId]);
 
   const filters: { id: Filter; label: string }[] = [
-    { id: "all", label: widgetTeamId ? "Takımım" : t(lang, "filter_all") },
-    { id: "super_cup", label: "Süper Kupa" },
-    { id: "turkish_cup", label: "ZTK" },
-    { id: "super_lig", label: "Süper Lig" },
+    { id: "all", label: widgetTeamId ? d("myTeam") : t(lang, "filter_all") },
+    { id: "super_cup", label: t(lang, "league_super_cup") },
+    { id: "turkish_cup", label: t(lang, "league_turkish_cup") },
+    { id: "super_lig", label: t(lang, "league_super_lig") },
     { id: "champions_league", label: "UCL" },
     { id: "europa_league", label: "UEL" },
-    { id: "favorites", label: "★ Favoriler" },
+    { id: "conference_league", label: "UECL" },
+    { id: "favorites", label: t(lang, "filter_favorites") },
   ];
 
-  const wins = recentForm.filter((r) => r.result === "W").length;
-  const draws = recentForm.filter((r) => r.result === "D").length;
-  const losses = recentForm.filter((r) => r.result === "L").length;
 
-  return (
-    <View style={{ flex: 1, backgroundColor: ui.bg }}>
-      <SafeAreaProvider>
-        <SafeAreaView style={[styles.safe, { backgroundColor: ui.bg }]} edges={["top", "left", "right"]}>
-          <StatusBar style={isDark ? "light" : "dark"} />
 
-          {/* Clean Top Bar */}
-          <View style={styles.topBar}>
-            <View>
-              <Text style={[styles.brandTitle, { color: ui.text }]}>
-                {selectedWidgetTeamName ?? "MatchDial"}
-              </Text>
-              <Text style={[styles.brandSub, { color: ui.textMuted }]}>
-                {selectedWidgetTeamName ? `MatchDial • ${payload.season}` : `${payload.matches.length} maç • ${payload.season}`}
-              </Text>
-            </View>
-            <Pressable
-              onPress={loadRemote}
-              style={[styles.refreshBtn, { backgroundColor: ui.card, borderColor: ui.border }]}
-              hitSlop={8}
-            >
-              <Text style={{ color: ui.text, fontSize: 16, fontWeight: "700" }}>
-                {refreshing ? "…" : "↻"}
-              </Text>
-            </Pressable>
-          </View>
-
-          {tab === "matches" && (
-            <ScrollView
-              contentContainerStyle={styles.scrollContent}
-              showsVerticalScrollIndicator={false}
-              refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadRemote} tintColor={club.accentBg} />}
-            >
-              {/* Two-Tone Club Hero Card matching IMG_4110/4111/4112 */}
-              {heroMatch && !search && (
-                <Pressable onPress={() => setSelectedMatch(heroMatch)} style={styles.heroOuter}>
-                  <View style={[styles.heroTop, { backgroundColor: club.accentBg }]}>
-                    <View style={styles.heroRow}>
-                      <View style={{ flex: 1, paddingRight: 10 }}>
-                        <Text style={[styles.heroLeague, { color: club.accentMuted }]} numberOfLines={1}>
-                          {t(lang, `league_${heroMatch.league}`)}
-                          {heroMatch.matchday ? ` • ${heroMatch.matchday}` : ""}
-                        </Text>
-                        <Text style={[styles.heroTeam, { color: club.accentText }]} numberOfLines={1}>
-                          {heroMatch.homeTeam.name}
-                        </Text>
-                        <Text style={[styles.heroTeam, { color: club.accentText }]} numberOfLines={1}>
-                          {heroMatch.awayTeam.name}
-                        </Text>
-                      </View>
-                      <View style={{ alignItems: "flex-end" }}>
-                        <Text style={[styles.heroChannel, { color: club.accentText }]}>
-                          {shortChannel(heroMatch.channel)}
-                        </Text>
-                        <Text style={[styles.heroDate, { color: club.accentMuted }]}>
-                          {formatDateTR(heroMatch.kickoffUTC)}
-                        </Text>
-                        <Text style={[styles.heroTime, { color: club.accentText }]}>
-                          {formatTimeTR(heroMatch.kickoffUTC)}
-                        </Text>
-                      </View>
-                    </View>
-                    <View style={styles.heroBottomMeta}>
-                      <Text style={[styles.heroCountdown, { color: club.accentText }]}>
-                        {countdownLabel(heroMatch.kickoffUTC, heroMatch.status, heroMatch.displayClock)}
-                      </Text>
-                      {heroMatch.stadium && (
-                        <Text style={[styles.heroStadium, { color: club.accentMuted }]} numberOfLines={1}>
-                          {heroMatch.stadium}
-                        </Text>
-                      )}
-                    </View>
-                  </View>
-
-                  {/* Bottom dark panel with REAL recent results */}
-                  <View style={[styles.heroBottom, { backgroundColor: club.darkBg }]}>
-                    {recentForm.length > 0 ? (
-                      <>
-                        <View style={styles.formHeaderRow}>
-                          <Text style={[styles.formLabel, { color: club.darkMuted }]}>
-                            Son {recentForm.length} maç
-                          </Text>
-                          <View style={styles.formPillsRow}>
-                            {recentForm.map((r) => {
-                              const isWin = r.result === "W";
-                              return (
-                                <View
-                                  key={r.id}
-                                  style={[
-                                    styles.formPill,
-                                    {
-                                      backgroundColor: isWin ? club.accentBg : "transparent",
-                                      borderColor: isWin ? club.accentBg : club.pillBorder,
-                                    },
-                                  ]}
-                                >
-                                  <Text
-                                    style={[
-                                      styles.formPillText,
-                                      { color: isWin ? club.accentText : club.darkText },
-                                    ]}
-                                  >
-                                    {r.teamScore}–{r.opponentScore}
-                                  </Text>
-                                </View>
-                              );
-                            })}
-                          </View>
-                        </View>
-                        <Text style={[styles.recordText, { color: club.darkMuted }]}>
-                          {wins} galibiyet, {draws} beraberlik, {losses} mağlubiyet
-                        </Text>
-                        <View style={styles.recordTrack}>
-                          {wins > 0 && (
-                            <View style={{ flex: wins, backgroundColor: club.accentBg, borderRadius: 3 }} />
-                          )}
-                          {draws > 0 && (
-                            <View style={{ flex: draws, backgroundColor: "rgba(255,255,255,0.45)", borderRadius: 3 }} />
-                          )}
-                          {losses > 0 && (
-                            <View style={{ flex: losses, backgroundColor: "rgba(255,255,255,0.18)", borderRadius: 3 }} />
-                          )}
-                        </View>
-                      </>
-                    ) : (
-                      <View style={styles.rowBetween}>
-                        <Text style={[styles.formLabel, { color: club.darkMuted }]}>
-                          Widget takımı seçili değil
-                        </Text>
-                        <Pressable onPress={() => setTab("teams")}>
-                          <Text style={[styles.formLabel, { color: club.accentBg, fontWeight: "700" }]}>
-                            Takım seç ›
-                          </Text>
-                        </Pressable>
-                      </View>
-                    )}
-                  </View>
-                </Pressable>
-              )}
-
-              {/* Search input */}
-              <View style={[styles.searchBox, { backgroundColor: ui.card, borderColor: ui.border }]}>
-                <Text style={{ color: ui.textMuted, fontSize: 15, marginRight: 8 }}>⌕</Text>
-                <TextInput
-                  placeholder="Takım, lig veya kanal ara…"
-                  placeholderTextColor={ui.textMuted}
-                  value={search}
-                  onChangeText={setSearch}
-                  style={[styles.searchInput, { color: ui.text }]}
-                />
-                {search.length > 0 && (
-                  <Pressable onPress={() => setSearch("")} hitSlop={8}>
-                    <Text style={{ color: ui.textMuted, fontSize: 14, fontWeight: "700" }}>✕</Text>
-                  </Pressable>
-                )}
-              </View>
-
-              {/* Filter Chips */}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-                {filters.map((f) => {
-                  const active = filter === f.id;
-                  return (
-                    <Pressable
-                      key={f.id}
-                      onPress={() => setFilter(f.id)}
-                      style={[
-                        styles.filterChip,
-                        {
-                          backgroundColor: active ? club.accentBg : ui.card,
-                          borderColor: active ? club.accentBg : ui.border,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.filterChipText,
-                          { color: active ? club.accentText : ui.text },
-                        ]}
-                      >
-                        {f.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-
-              {syncError && (
-                <Text style={{ color: ui.textMuted, fontSize: 12, marginHorizontal: 4 }}>
-                  Çevrimdışı görünüm — son kaydedilen fikstür gösteriliyor.
-                </Text>
-              )}
-
-              {/* Fixture List */}
-              <View style={[styles.fixtureCard, { backgroundColor: ui.card, borderColor: ui.border }]}>
-                <View style={[styles.rowBetween, { paddingHorizontal: 16, paddingVertical: 12 }]}>
-                  <Text style={[styles.sectionTitle, { color: ui.text }]}>Fikstür</Text>
-                  <Text style={{ color: ui.textMuted, fontSize: 12, fontWeight: "600" }}>
-                    {filteredMatches.length} maç
-                  </Text>
-                </View>
-
-                {filteredMatches.length === 0 ? (
-                  <View style={{ padding: 24, alignItems: "center" }}>
-                    <Text style={{ color: ui.textMuted, fontSize: 14 }}>
-                      Bu filtrede eşleşen maç bulunamadı.
-                    </Text>
-                  </View>
-                ) : (
-                  filteredMatches.map((m, idx) => {
-                    const meta = opponentMeta(
-                      m,
-                      filter === "all" && !search ? widgetTeamId : null,
-                      lang
-                    );
-                    const isLast = idx === filteredMatches.length - 1;
-                    return (
-                      <Pressable
-                        key={m.id}
-                        onPress={() => setSelectedMatch(m)}
-                        style={[
-                          styles.fixtureRow,
-                          !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: ui.border },
-                        ]}
-                      >
-                        <View style={{ flex: 1, paddingRight: 10 }}>
-                          <Text style={[styles.fixtureTeam, { color: ui.text }]} numberOfLines={1}>
-                            {meta.title}
-                          </Text>
-                          <View style={[styles.row, { gap: 5, marginTop: 2 }]}>
-                            {m.isFreeToAir && (
-                              <View style={[styles.freeDot, { backgroundColor: ui.free }]} />
-                            )}
-                            <Text style={[styles.fixtureMeta, { color: ui.textMuted }]} numberOfLines={1}>
-                              {meta.subtitle}
-                            </Text>
-                          </View>
-                        </View>
-                        <View style={{ alignItems: "flex-end" }}>
-                          <Text style={[styles.fixtureDate, { color: ui.text }]}>
-                            {formatDateTR(m.kickoffUTC)}
-                          </Text>
-                          <Text style={[styles.fixtureTime, { color: ui.textMuted }]}>
-                            {formatTimeTR(m.kickoffUTC)}
-                          </Text>
-                        </View>
-                      </Pressable>
-                    );
-                  })
-                )}
-              </View>
-            </ScrollView>
-          )}
-
-          {tab === "teams" && (
-            <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-              {/* Active Widget Team Preview */}
-              <View style={[styles.clubBanner, { backgroundColor: club.darkBg }]}>
-                <View style={[styles.clubBannerStrip, { backgroundColor: club.accentBg }]} />
-                <View style={{ flex: 1, padding: 16 }}>
-                  <Text style={{ color: club.accentBg, fontSize: 11, fontWeight: "800", letterSpacing: 0.6 }}>
-                    SEÇİLİ WİDGET & TEMA TAKIMI
-                  </Text>
-                  <Text style={{ color: "#FFFFFF", fontSize: 22, fontWeight: "800", marginTop: 2 }}>
-                    {selectedWidgetTeamName ?? "Tümü / Favoriler"}
-                  </Text>
-                  <Text style={{ color: "rgba(255,255,255,0.72)", fontSize: 12, marginTop: 4 }}>
-                    Aşağıdan bir kulüp seçtiğinde hem uygulama hem ana ekran widget'ı o kulübün rengi ve fikstürünü gösterir.
-                  </Text>
-                </View>
-                {widgetTeamId && (
-                  <Pressable
-                    onPress={() => selectWidgetTeam(null)}
-                    style={[styles.resetPill, { borderColor: "rgba(255,255,255,0.35)" }]}
-                  >
-                    <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "700" }}>Sıfırla</Text>
-                  </Pressable>
-                )}
-              </View>
-
-              <View style={[styles.fixtureCard, { backgroundColor: ui.card, borderColor: ui.border }]}>
-                {allTeams.map((team, idx) => {
-                  const isWT = widgetTeamId === team.id;
-                  const isFav = favorites.includes(team.id);
-                  const pal = getClubPalette(team.id);
-                  const isLast = idx === allTeams.length - 1;
-                  return (
-                    <Pressable
-                      key={team.id}
-                      onPress={() => selectWidgetTeam(isWT ? null : team.id)}
-                      style={[
-                        styles.teamRow,
-                        !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: ui.border },
-                        isWT && { backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "rgba(15,23,42,0.04)" },
-                      ]}
-                    >
-                      <View style={styles.swatchPair}>
-                        <View style={[styles.swatchDot, { backgroundColor: pal.accentBg }]} />
-                        <View style={[styles.swatchDot, { backgroundColor: pal.darkBg, marginLeft: -8 }]} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.fixtureTeam, { color: ui.text }]} numberOfLines={1}>
-                          {team.name}
-                        </Text>
-                        <Text style={[styles.fixtureMeta, { color: ui.textMuted }]}>
-                          {team.shortName} • {team.country}
-                        </Text>
-                      </View>
-                      <View style={[styles.row, { gap: 10 }]}>
-                        <View
-                          style={[
-                            styles.selectBadge,
-                            {
-                              backgroundColor: isWT ? pal.accentBg : ui.cardElevated,
-                              borderColor: isWT ? pal.accentBg : ui.border,
-                            },
-                          ]}
-                        >
-                          <Text style={{ fontSize: 11, fontWeight: "800", color: isWT ? pal.accentText : ui.text }}>
-                            {isWT ? "Seçili ✓" : "Seç"}
-                          </Text>
-                        </View>
-                        <Pressable onPress={() => toggleFavorite(team.id)} hitSlop={10}>
-                          <Text style={{ fontSize: 20, color: isFav ? "#F5B800" : ui.textMuted }}>
-                            {isFav ? "★" : "☆"}
-                          </Text>
-                        </Pressable>
-                      </View>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </ScrollView>
-          )}
-
-          {tab === "settings" && (
-            <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-              <Text style={[styles.groupHeader, { color: ui.textMuted }]}>GÖRÜNÜM</Text>
-              <View style={[styles.fixtureCard, { backgroundColor: ui.card, borderColor: ui.border, padding: 12 }]}>
-                <View style={styles.segmentRow}>
-                  {(["system", "light", "dark"] as ThemeMode[]).map((m) => {
-                    const active = themeMode === m;
-                    return (
-                      <Pressable
-                        key={m}
-                        onPress={() => changeTheme(m)}
-                        style={[
-                          styles.segment,
-                          { backgroundColor: active ? club.accentBg : ui.cardElevated },
-                        ]}
-                      >
-                        <Text style={{ fontSize: 13, fontWeight: "700", color: active ? club.accentText : ui.text }}>
-                          {t(lang, `theme_${m}`)}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-
-              <Text style={[styles.groupHeader, { color: ui.textMuted }]}>DİL</Text>
-              <View style={[styles.fixtureCard, { backgroundColor: ui.card, borderColor: ui.border, padding: 12 }]}>
-                <View style={styles.langWrap}>
-                  {LANGUAGE_OPTIONS.map((opt) => {
-                    const active = lang === opt.code;
-                    return (
-                      <Pressable
-                        key={opt.code}
-                        onPress={() => changeLang(opt.code)}
-                        style={[
-                          styles.filterChip,
-                          {
-                            backgroundColor: active ? club.accentBg : ui.cardElevated,
-                            borderColor: active ? club.accentBg : ui.border,
-                          },
-                        ]}
-                      >
-                        <Text style={[styles.filterChipText, { color: active ? club.accentText : ui.text }]}>
-                          {opt.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-
-              <Text style={[styles.groupHeader, { color: ui.textMuted }]}>VERİ</Text>
-              <View style={[styles.fixtureCard, { backgroundColor: ui.card, borderColor: ui.border, padding: 14, gap: 10 }]}>
-                <View style={styles.rowBetween}>
-                  <Text style={{ color: ui.textMuted, fontSize: 13 }}>Toplam maç</Text>
-                  <Text style={{ color: ui.text, fontSize: 13, fontWeight: "700" }}>{payload.matches.length}</Text>
-                </View>
-                <View style={styles.rowBetween}>
-                  <Text style={{ color: ui.textMuted, fontSize: 13 }}>Son güncelleme</Text>
-                  <Text style={{ color: ui.text, fontSize: 13, fontWeight: "700" }}>
-                    {formatDateTR(payload.updatedAt)} {formatTimeTR(payload.updatedAt)}
-                  </Text>
-                </View>
-                <Pressable
-                  onPress={loadRemote}
-                  style={[styles.primaryBtn, { backgroundColor: club.accentBg }]}
-                >
-                  <Text style={{ color: club.accentText, fontSize: 15, fontWeight: "800" }}>
-                    {refreshing ? "Güncelleniyor…" : "Fikstürü Şimdi Yenile"}
-                  </Text>
-                </Pressable>
-              </View>
-            </ScrollView>
-          )}
-
-          {/* Match Detail Modal */}
-          <Modal visible={Boolean(selectedMatch)} transparent animationType="fade" onRequestClose={() => setSelectedMatch(null)}>
-            <Pressable style={styles.modalBackdrop} onPress={() => setSelectedMatch(null)}>
-              {selectedMatch && (
-                <Pressable style={[styles.modalCard, { backgroundColor: ui.card }]} onPress={() => {}}>
-                  <View style={[styles.modalTop, { backgroundColor: club.accentBg }]}>
-                    <Text style={{ color: club.accentMuted, fontSize: 12, fontWeight: "700" }}>
-                      {t(lang, `league_${selectedMatch.league}`)}
-                      {selectedMatch.matchday ? ` • ${selectedMatch.matchday}` : ""}
-                    </Text>
-                    <Text style={{ color: club.accentText, fontSize: 22, fontWeight: "900", marginTop: 6 }}>
-                      {selectedMatch.homeTeam.name}
-                    </Text>
-                    <Text style={{ color: club.accentText, fontSize: 22, fontWeight: "900" }}>
-                      {selectedMatch.awayTeam.name}
-                    </Text>
-                  </View>
-                  <View style={{ padding: 18, gap: 12 }}>
-                    <View style={styles.rowBetween}>
-                      <Text style={{ color: ui.textMuted, fontSize: 13 }}>Tarih / Saat</Text>
-                      <Text style={{ color: ui.text, fontSize: 14, fontWeight: "700" }}>
-                        {formatDateTR(selectedMatch.kickoffUTC)} • {formatTimeTR(selectedMatch.kickoffUTC)}
-                      </Text>
-                    </View>
-                    <View style={styles.rowBetween}>
-                      <Text style={{ color: ui.textMuted, fontSize: 13 }}>Yayın Kanalı</Text>
-                      <View style={[styles.row, { gap: 6 }]}>
-                        {selectedMatch.isFreeToAir && (
-                          <View style={[styles.freeDot, { backgroundColor: ui.free }]} />
-                        )}
-                        <Text style={{ color: ui.text, fontSize: 14, fontWeight: "700" }}>
-                          {selectedMatch.channel}
-                          {selectedMatch.isFreeToAir ? " (Şifresiz)" : ""}
-                        </Text>
-                      </View>
-                    </View>
-                    {selectedMatch.stadium && (
-                      <View style={styles.rowBetween}>
-                        <Text style={{ color: ui.textMuted, fontSize: 13 }}>Stadyum</Text>
-                        <Text style={{ color: ui.text, fontSize: 13, fontWeight: "600", maxWidth: "62%", textAlign: "right" }}>
-                          {selectedMatch.stadium}
-                        </Text>
-                      </View>
-                    )}
-                    <Pressable
-                      onPress={() => setSelectedMatch(null)}
-                      style={[styles.primaryBtn, { backgroundColor: club.darkBg, marginTop: 6 }]}
-                    >
-                      <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "700" }}>Kapat</Text>
-                    </Pressable>
-                  </View>
-                </Pressable>
-              )}
-            </Pressable>
-          </Modal>
-
-          {/* Clean Bottom Tab Bar */}
-          <View style={[styles.tabBar, { backgroundColor: ui.tabBar, borderTopColor: ui.border }]}>
-            {(
-              [
-                { id: "matches", label: "Maçlar", icon: "◷" },
-                { id: "teams", label: "Takımlar", icon: "◈" },
-                { id: "settings", label: "Ayarlar", icon: "⚙" },
-              ] as const
-            ).map((item) => {
-              const active = tab === item.id;
-              return (
-                <Pressable key={item.id} onPress={() => setTab(item.id)} style={styles.tabItem}>
-                  <Text style={{ fontSize: 18, color: active ? club.accentBg : ui.textMuted }}>
-                    {item.icon}
-                  </Text>
-                  <Text
-                    style={{
-                      fontSize: 11,
-                      fontWeight: active ? "800" : "600",
-                      color: active ? ui.text : ui.textMuted,
-                      marginTop: 2,
-                    }}
-                  >
-                    {item.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </SafeAreaView>
-      </SafeAreaProvider>
+  const date = (iso: string) => {
+    const value = new Date(iso);
+    if (Number.isNaN(value.getTime())) return iso;
+    try { return new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", weekday: "short", timeZone: "Europe/Istanbul" }).format(value); }
+    catch { return formatDateTR(iso); }
+  };
+  const score = (m: MatchItem) => m.homeScore != null && m.awayScore != null && (m.status === "live" || m.status === "finished");
+  const countdown = (m: MatchItem) => {
+    if (m.status === "live" || m.status === "finished") return statusText(m);
+    const minutes = Math.ceil((new Date(m.kickoffUTC).getTime() - now) / 60000);
+    if (!Number.isFinite(minutes) || minutes <= 0) return statusText(m);
+    try {
+      const formatter = new Intl.RelativeTimeFormat(lang, {numeric:"always",style:"short"});
+      if (minutes >= 1440) return formatter.format(Math.floor(minutes/1440),"day");
+      if (minutes >= 60) return formatter.format(Math.floor(minutes/60),"hour");
+      return formatter.format(minutes,"minute");
+    } catch { return lang === "tr" ? countdownLabel(m.kickoffUTC,m.status,m.displayClock) : date(m.kickoffUTC); }
+  };
+  const statusText = (m: MatchItem) => {
+    if (m.status === "live") return [t(lang, "live"), m.displayClock].filter(Boolean).join(" · ");
+    if (m.status === "finished") return t(lang, "finished");
+    if (new Date(m.kickoffUTC).getTime() <= now) return d("scheduled");
+    return date(m.kickoffUTC);
+  };
+  const badge = (team: TeamInfo, large = false) => {
+    const pal = getClubPalette(team.id);
+    return <View style={[s.teamMark, large && s.teamMarkLarge, { backgroundColor: pal.darkBg, borderColor: pal.accentBg }]}>
+      <Text style={[s.markText, large && s.markTextLarge, {color: pal.accentBg}]} numberOfLines={1} adjustsFontSizeToFit>{team.shortName || team.name.slice(0, 3).toUpperCase()}</Text>
+    </View>;
+  };
+  const searchField = (value: string, change: (v: string) => void, placeholder: string) => (
+    <View style={s.search}>
+      <Text style={s.searchIcon}>⌕</Text>
+      <TextInput accessibilityLabel={placeholder} placeholder={placeholder} placeholderTextColor={ui.textSecondary} value={value} onChangeText={change} style={s.input} autoCorrect={false} />
+      {value !== "" && <Pressable accessibilityRole="button" accessibilityLabel={t(lang,"close")} onPress={() => change("")} style={s.iconButton}><Text style={s.muted}>×</Text></Pressable>}
     </View>
   );
-}
-
-export default function App() {
+  const matchBoard = (m: MatchItem) => (
+    <View style={s.board}>
+      <View style={s.boardTeam}>{badge(m.homeTeam, true)}<Text style={s.boardName} numberOfLines={2}>{m.homeTeam.name}</Text></View>
+      <View style={s.boardCenter}>
+        <Text style={s.boardTime} adjustsFontSizeToFit numberOfLines={1}>{score(m) ? [m.homeScore, m.awayScore].join(" – ") : formatTimeTR(m.kickoffUTC)}</Text>
+        <Text style={s.mutedSmall} numberOfLines={2}>{statusText(m)}</Text>
+      </View>
+      <View style={s.boardTeam}>{badge(m.awayTeam, true)}<Text style={s.boardName} numberOfLines={2}>{m.awayTeam.name}</Text></View>
+    </View>
+  );
+  const matchCard = (m: MatchItem) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={m.homeTeam.name + " – " + m.awayTeam.name} onPress={() => setSelectedMatch(m)} style={({pressed}) => [s.card, s.hero, pressed && s.pressed]}>
+      <View style={[s.accentLine, {backgroundColor: club.accentBg}]} />
+      <View style={s.between}><Text style={s.eyebrow}>{t(lang, "league_" + m.league)}</Text><Text style={s.chevron}>›</Text></View>
+      {matchBoard(m)}
+      <Text style={s.selected}>{countdown(m)}</Text>
+      <View style={s.divider}/>
+      <View style={[s.between, {gap: DS.spacing.xs, flexWrap: "wrap"}]}>
+        <View style={s.inline}><Text style={s.mutedSmall}>{t(lang, "channel")}</Text><Text style={s.strong}>{m.channel}</Text></View>
+        {m.isFreeToAir && <View style={s.freeBadge}><Text style={s.freeText}>{t(lang, "free_to_air")}</Text></View>}
+      </View>
+    </Pressable>
+  );
+  const section = (title: string, trailing?: React.ReactNode) => <View style={s.between}><Text style={s.sectionTitle}>{title}</Text>{trailing}</View>;
+  const selectedTeam = allTeams.find(team => team.id === widgetTeamId);
+  const teamList = allTeams.filter(team => normalizeTR(team.name + " " + team.shortName).includes(normalizeTR(teamSearch.trim()))).sort((a,b) => Number(b.id === widgetTeamId) - Number(a.id === widgetTeamId) || Number(favorites.includes(b.id)) - Number(favorites.includes(a.id)));
+  const header = (
+    <View style={s.header}>
+      <View style={{flex:1}}>
+        <View style={s.inline}><View style={[s.brandMark, {backgroundColor: ui.brand}]} /><Text style={s.brand}>MatchDial</Text></View>
+        <Text style={s.pageTitle}>{t(lang, "tab_" + tab)}</Text>
+      </View>
+      {tab === "matches" && <Pressable accessibilityRole="button" accessibilityLabel={t(lang,"refresh_now")} disabled={refreshing} onPress={loadRemote} style={s.iconButton}><Text style={s.refresh}>{refreshing ? "…" : "↻"}</Text></Pressable>}
+    </View>
+  );
+  const matchHeader = (
+    <View style={s.stack}>
+      {widgetTeamId && <Pressable accessibilityRole="button" onPress={() => setTab("teams")} style={[s.card,s.focusRow]}>
+        {selectedTeam && badge(selectedTeam)}<View style={{flex:1}}><Text style={s.mutedSmall}>{d("myTeam")}</Text><Text style={s.strong}>{selectedWidgetTeamName}</Text></View><Text style={s.chevron}>›</Text>
+      </Pressable>}
+      {!search && filter === "all" && heroMatch && <>
+        {section(d("next"))}
+        {matchCard(heroMatch)}
+        {recentForm.length > 0 && <View style={[s.card,s.formCard]}>
+          {section(d("recent"))}
+          <View style={s.formRow}>{recentForm.map(r => <View key={r.id} accessible accessibilityLabel={r.opponent + " " + r.teamScore + " – " + r.opponentScore} style={[s.formCell,{backgroundColor:r.result==="W"?ui.freeBadgeSoft:ui.surfaceElevated}]}><Text style={[s.formScore,{color:r.result==="W"?ui.freeBadge:r.result==="L"?ui.danger:ui.textPrimary}]}>{r.teamScore}–{r.opponentScore}</Text><Text style={s.mutedSmall} numberOfLines={1}>{r.opponent}</Text></View>)}</View>
+        </View>}
+      </>}
+      {searchField(search,setSearch,t(lang,"search_matches"))}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+        {filters.map(f => <Pressable key={f.id} accessibilityRole="button" accessibilityState={{selected:filter===f.id}} onPress={() => setFilter(f.id)} style={[s.chip,filter===f.id && s.chipActive]}><Text style={[s.chipText,filter===f.id && s.chipTextActive]}>{f.label}</Text></Pressable>)}
+      </ScrollView>
+      {syncError && <Text style={s.warning}>{t(lang,"sync_error")}</Text>}
+      {section(d("fixture"), <Text style={s.mutedSmall}>{filteredMatches.length} · {d("matchCount")}</Text>)}
+    </View>
+  );
+  const rowMatch = ({item:m,index}: {item:MatchItem;index:number}) => {
+    const showDate = index===0 || date(filteredMatches[index-1].kickoffUTC)!==date(m.kickoffUTC);
+    return <View>
+      {showDate && <Text style={s.dateHeading}>{date(m.kickoffUTC)}</Text>}
+      <Pressable accessibilityRole="button" accessibilityLabel={m.homeTeam.name + " – " + m.awayTeam.name} onPress={() => setSelectedMatch(m)} style={({pressed}) => [s.card,s.matchRow,pressed && s.pressed]}>
+        <View style={s.matchTeams}>
+          <View style={s.inline}>{badge(m.homeTeam)}<Text style={s.rowTeam} numberOfLines={2}>{m.homeTeam.name}</Text>{score(m) && <Text style={s.strong}>{m.homeScore}</Text>}</View>
+          <View style={s.inline}>{badge(m.awayTeam)}<Text style={s.rowTeam} numberOfLines={2}>{m.awayTeam.name}</Text>{score(m) && <Text style={s.strong}>{m.awayScore}</Text>}</View>
+          <Text style={s.mutedSmall} numberOfLines={1}>{t(lang,"league_"+m.league)}</Text>
+        </View>
+        <View style={s.matchRight}><Text style={s.rowTime}>{formatTimeTR(m.kickoffUTC)}</Text><Text style={s.mutedSmall} numberOfLines={2}>{shortChannel(m.channel)}</Text>{m.isFreeToAir && <Text style={s.freeText}>{t(lang,"free_to_air")}</Text>}{m.status==="live" && <Text style={s.warning}>{t(lang,"live")}</Text>}</View>
+      </Pressable>
+    </View>;
+  };
+  const settingRow = (label:string,value:string) => <View style={s.settingRow}><Text style={s.muted}>{label}</Text><Text style={s.settingValue}>{value}</Text></View>;
   return (
-    <AppErrorBoundary>
-      <MatchDialApp />
-    </AppErrorBoundary>
+    <SafeAreaProvider>
+      <SafeAreaView edges={["top","left","right","bottom"]} style={s.safe}>
+        <StatusBar style={isDark?"light":"dark"} />
+        {header}
+        {tab==="matches" && <FlatList data={filteredMatches} keyExtractor={m=>m.id} renderItem={rowMatch} ListHeaderComponent={matchHeader} ListEmptyComponent={<View style={[s.card,s.empty]}><Text style={s.muted}>{t(lang,"empty_matches")}</Text></View>} contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadRemote} tintColor={ui.brand}/>} />}
+        {tab==="teams" && <FlatList data={teamList} keyExtractor={team=>team.id} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+          ListHeaderComponent={<View style={s.stack}>
+            <View style={[s.card,s.formCard]}>{section(d("widgetTeam"))}<Text style={s.muted}>{d("widgetHint")}</Text>
+              <View style={s.between}>{selectedTeam && badge(selectedTeam,true)}<Text style={[s.strong,{flex:1}]}>{selectedWidgetTeamName??d("allTeams")}</Text>{widgetTeamId && <Pressable accessibilityRole="button" onPress={()=>selectWidgetTeam(null)} style={s.chip}><Text style={s.chipText}>{t(lang,"filter_all")}</Text></Pressable>}</View>
+            </View>
+            {searchField(teamSearch,setTeamSearch,t(lang,"search_teams"))}
+            {section(d("allTeams"),<Text style={s.mutedSmall}>{favorites.length} {t(lang,"filter_favorites")}</Text>)}
+          </View>}
+          renderItem={({item:team})=>{const active=team.id===widgetTeamId;const favorite=favorites.includes(team.id);return <View style={[s.card,s.teamRow,active&&{borderColor:ui.brand}]}>
+            <Pressable accessibilityRole="button" accessibilityState={{selected:active}} onPress={()=>selectWidgetTeam(active?null:team.id)} style={[s.inline,{flex:1}]}>
+              {badge(team)}<Text style={[s.strong,{flex:1}]} numberOfLines={2}>{team.name}</Text><Text style={active?s.selected:s.mutedSmall}>{active?"✓ "+d("selected"):d("select")}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={t(lang,"filter_favorites")+": "+team.name} accessibilityState={{selected:favorite}} onPress={()=>toggleFavorite(team.id)} style={s.iconButton}><Text style={[s.star,{color:favorite?ui.warning:ui.textSecondary}]}>{favorite?"★":"☆"}</Text></Pressable>
+          </View>;}}
+        />}
+        {tab==="settings" && <ScrollView contentContainerStyle={[s.content,s.stack]} showsVerticalScrollIndicator={false}>
+          {section(t(lang,"section_appearance"))}
+          <View style={[s.card,s.formCard]}><Text style={s.strong}>{t(lang,"label_theme")}</Text><View style={s.segment}>
+            {(["system","light","dark"] as ThemeMode[]).map(mode=><Pressable key={mode} accessibilityRole="button" accessibilityState={{selected:themeMode===mode}} onPress={()=>changeTheme(mode)} style={[s.segmentItem,themeMode===mode&&s.chipActive]}><Text style={[s.chipText,themeMode===mode&&s.chipTextActive]}>{t(lang,"theme_"+mode)}</Text></Pressable>)}
+          </View></View>
+          {section(t(lang,"label_language"))}
+          <View style={s.card}>{LANGUAGE_OPTIONS.map((opt,i)=><Pressable key={opt.code} accessibilityRole="button" accessibilityState={{selected:lang===opt.code}} style={[s.languageRow,i>0&&s.borderTop]} onPress={()=>changeLang(opt.code)}><Text style={s.strong}>{opt.label}</Text><Text style={s.selected}>{lang===opt.code?"✓":""}</Text></Pressable>)}</View>
+          {section(t(lang,"section_data"))}
+          <View style={[s.card,s.formCard]}>{settingRow(d("matchCount"),String(payload.matches.length))}{settingRow(t(lang,"last_sync"),date(payload.updatedAt)+" · "+formatTimeTR(payload.updatedAt))}
+            {syncError && <Text style={s.warning}>{t(lang,"sync_error")}</Text>}
+            <Pressable accessibilityRole="button" disabled={refreshing} onPress={loadRemote} style={s.primary}><Text style={s.primaryText}>{refreshing?d("refreshing"):t(lang,"refresh_now")}</Text></Pressable>
+          </View>
+          {section(d("widgetTeam"))}<View style={[s.card,s.formCard]}><Text style={s.muted}>{t(lang,"widget_guide")}</Text></View>
+        </ScrollView>}
+        <Modal visible={!!selectedMatch} transparent animationType="slide" onRequestClose={()=>setSelectedMatch(null)}>
+          <View style={s.modalBackdrop}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t(lang,"close")} style={{flex:1}} onPress={()=>setSelectedMatch(null)}/>
+            {selectedMatch && <SafeAreaView edges={["bottom"]} style={s.sheet}>
+              <ScrollView contentContainerStyle={s.sheetContent} bounces={false}>
+                <View style={s.sheetHandle}/>
+                {section(t(lang,"match_detail"),<Pressable accessibilityRole="button" accessibilityLabel={t(lang,"close")} style={s.iconButton} onPress={()=>setSelectedMatch(null)}><Text style={s.refresh}>×</Text></Pressable>)}
+                <Text style={s.eyebrow}>{t(lang,"league_"+selectedMatch.league)}{selectedMatch.matchday?" · "+selectedMatch.matchday:""}</Text>
+                {matchBoard(selectedMatch)}<View style={s.divider}/>
+                {settingRow(d("date"),date(selectedMatch.kickoffUTC)+" · "+formatTimeTR(selectedMatch.kickoffUTC))}
+                {settingRow(t(lang,"channel"),selectedMatch.channel+(selectedMatch.isFreeToAir?" · "+t(lang,"free_to_air"):""))}
+                {selectedMatch.stadium&&settingRow(t(lang,"stadium"),selectedMatch.stadium)}
+                <Pressable accessibilityRole="button" onPress={()=>setSelectedMatch(null)} style={s.primary}><Text style={s.primaryText}>{t(lang,"close")}</Text></Pressable>
+              </ScrollView>
+            </SafeAreaView>}
+          </View>
+        </Modal>
+        <View style={s.tabBar}>{([{id:"matches",icon:"◷"},{id:"teams",icon:"☆"},{id:"settings",icon:"⚙"}] as const).map(item=><Pressable key={item.id} accessibilityRole="tab" accessibilityState={{selected:tab===item.id}} onPress={()=>setTab(item.id)} style={s.tabItem}><View style={[s.tabIcon,tab===item.id&&s.tabIconActive]}><Text style={[s.tabGlyph,tab===item.id&&s.tabGlyphActive]}>{item.icon}</Text></View><Text style={[s.tabLabel,tab===item.id&&s.selected]} numberOfLines={1}>{t(lang,"tab_"+item.id)}</Text></Pressable>)}</View>
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
+export default function App() { return <AppErrorBoundary><MatchDialApp /></AppErrorBoundary>; }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 18,
-    paddingTop: 8,
-    paddingBottom: 10,
-  },
-  brandTitle: { fontSize: 26, fontWeight: "900", letterSpacing: -0.6 },
-  brandSub: { fontSize: 12, fontWeight: "600", marginTop: 1 },
-  refreshBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 28,
-    gap: 12,
-  },
-  row: { flexDirection: "row", alignItems: "center" },
-  rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-
-  // Hero card (mirrors widget IMG_4110/4111/4112)
-  heroOuter: {
-    borderRadius: 24,
-    overflow: "hidden",
-  },
-  heroTop: {
-    paddingHorizontal: 18,
-    paddingTop: 16,
-    paddingBottom: 14,
-  },
-  heroRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" },
-  heroLeague: { fontSize: 12.5, fontWeight: "700", marginBottom: 4 },
-  heroTeam: { fontSize: 22, fontWeight: "900", letterSpacing: -0.4, lineHeight: 26 },
-  heroChannel: { fontSize: 13, fontWeight: "800" },
-  heroDate: { fontSize: 12, fontWeight: "600", marginTop: 2 },
-  heroTime: { fontSize: 32, fontWeight: "900", letterSpacing: -0.8, fontVariant: ["tabular-nums"] },
-  heroBottomMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 10,
-    gap: 10,
-  },
-  heroCountdown: { fontSize: 13, fontWeight: "800" },
-  heroStadium: { fontSize: 11.5, fontWeight: "600", flex: 1, textAlign: "right" },
-  heroBottom: {
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-    gap: 8,
-  },
-  formHeaderRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  formLabel: { fontSize: 12, fontWeight: "600" },
-  formPillsRow: { flexDirection: "row", gap: 6 },
-  formPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 7,
-    borderWidth: 1.2,
-  },
-  formPillText: { fontSize: 11.5, fontWeight: "800", fontVariant: ["tabular-nums"] },
-  recordText: { fontSize: 11.5, fontWeight: "500" },
-  recordTrack: {
-    flexDirection: "row",
-    height: 5,
-    gap: 3,
-    backgroundColor: "rgba(255,255,255,0.12)",
-    borderRadius: 3,
-    overflow: "hidden",
-  },
-
-  // Search & chips
-  searchBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    height: 42,
-  },
-  searchInput: { flex: 1, fontSize: 14, fontWeight: "500" },
-  chipRow: { gap: 8, paddingVertical: 2 },
-  filterChip: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  filterChipText: { fontSize: 12.5, fontWeight: "700" },
-
-  // Grouped Fixture List
-  fixtureCard: {
-    borderRadius: 20,
-    borderWidth: 1,
-    overflow: "hidden",
-  },
-  sectionTitle: { fontSize: 16, fontWeight: "800" },
-  fixtureRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-  },
-  fixtureTeam: { fontSize: 15, fontWeight: "700" },
-  fixtureMeta: { fontSize: 12, fontWeight: "500" },
-  fixtureDate: { fontSize: 12.5, fontWeight: "700" },
-  fixtureTime: { fontSize: 12.5, fontWeight: "600", fontVariant: ["tabular-nums"], marginTop: 2 },
-  freeDot: { width: 6, height: 6, borderRadius: 3 },
-
-  // Teams tab
-  clubBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 22,
-    overflow: "hidden",
-    paddingRight: 14,
-  },
-  clubBannerStrip: { width: 8, alignSelf: "stretch" },
-  resetPill: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  teamRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 12,
-  },
-  swatchPair: { flexDirection: "row", alignItems: "center" },
-  swatchDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: "rgba(255,255,255,0.22)",
-  },
-  selectBadge: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-
-  // Settings
-  groupHeader: {
-    fontSize: 11.5,
-    fontWeight: "800",
-    letterSpacing: 0.7,
-    marginTop: 6,
-    marginLeft: 6,
-  },
-  segmentRow: { flexDirection: "row", gap: 8 },
-  segment: {
-    flex: 1,
-    alignItems: "center",
-    paddingVertical: 10,
-    borderRadius: 12,
-  },
-  langWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  primaryBtn: {
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 14,
-    paddingVertical: 13,
-  },
-
-  // Modal
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.62)",
-    justifyContent: "center",
-    padding: 20,
-  },
-  modalCard: { borderRadius: 24, overflow: "hidden" },
-  modalTop: { padding: 20 },
-
-  // Tab bar
-  tabBar: {
-    flexDirection: "row",
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 8,
-    paddingBottom: 20,
-  },
-  tabItem: { flex: 1, alignItems: "center", justifyContent: "center" },
-});
+function makeStyles(p: Palette) {
+  const {spacing:x,radius:r,typography:type}=DS;
+  return StyleSheet.create({
+    safe:{flex:1,backgroundColor:p.canvas},
+    header:{flexDirection:"row",alignItems:"center",paddingHorizontal:x.lg,paddingTop:x.xs,paddingBottom:x.md,gap:x.sm},
+    brandMark:{width:9,height:9,borderRadius:3}, brand:{...type.caption,color:p.textSecondary,letterSpacing:1},
+    pageTitle:{...type.display,color:p.textPrimary,letterSpacing:-1,marginTop:x.xxs},
+    content:{paddingHorizontal:x.lg,paddingBottom:x.xl},
+    stack:{gap:x.md}, card:{backgroundColor:p.surface,borderWidth:1,borderColor:p.border,borderRadius:r.lg},
+    hero:{overflow:"hidden",padding:x.md,gap:x.md},accentLine:{height:3,position:"absolute",top:0,left:0,right:0},
+    between:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:x.sm},
+    inline:{flexDirection:"row",alignItems:"center",gap:x.xs},
+    sectionTitle:{...type.title,fontSize:18,color:p.textPrimary,flexShrink:1},eyebrow:{...type.callout,color:p.textSecondary,flexShrink:1},
+    chevron:{fontSize:24,color:p.textSecondary},strong:{...type.headline,color:p.textPrimary,flexShrink:1},
+    muted:{...type.body,color:p.textSecondary},mutedSmall:{...type.caption,color:p.textSecondary,flexShrink:1},
+    board:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:x.xs,paddingVertical:x.xs},
+    boardTeam:{flex:1,alignItems:"center",gap:x.xs},boardName:{...type.callout,color:p.textPrimary,textAlign:"center",minHeight:34},
+    boardCenter:{flex:1.15,alignItems:"center",gap:x.xxs},boardTime:{fontSize:28,fontWeight:"700",fontVariant:["tabular-nums"],letterSpacing:-1,color:p.textPrimary},
+    teamMark:{width:32,height:32,borderRadius:10,borderWidth:1.5,justifyContent:"center",alignItems:"center",padding:2},
+    teamMarkLarge:{width:56,height:56,borderRadius:17},markText:{fontSize:10,fontWeight:"800",textAlign:"center"},markTextLarge:{fontSize:16},
+    divider:{height:StyleSheet.hairlineWidth,backgroundColor:p.border},freeBadge:{paddingHorizontal:x.xs,paddingVertical:x.xxs,borderRadius:r.sm,backgroundColor:p.freeBadgeSoft},freeText:{...type.caption,color:p.freeBadge},
+    formCard:{padding:x.md,gap:x.sm},formRow:{flexDirection:"row",gap:x.xxs},formCell:{flex:1,paddingVertical:x.xs,paddingHorizontal:2,borderRadius:r.sm,alignItems:"center",gap:3},formScore:{...type.callout,fontVariant:["tabular-nums"]},
+    focusRow:{flexDirection:"row",alignItems:"center",gap:x.sm,padding:x.sm},
+    search:{minHeight:48,flexDirection:"row",alignItems:"center",gap:x.xs,paddingLeft:x.sm,paddingRight:x.xs,backgroundColor:p.surface,borderColor:p.border,borderWidth:1,borderRadius:r.md},searchIcon:{fontSize:25,color:p.textSecondary},input:{flex:1,color:p.textPrimary,fontSize:15,minHeight:44},
+    iconButton:{width:44,height:44,alignItems:"center",justifyContent:"center",borderRadius:r.md,backgroundColor:p.surfaceElevated},refresh:{fontSize:24,color:p.textPrimary,fontWeight:"500"},
+    chips:{gap:x.xs,paddingVertical:2},chip:{minHeight:42,paddingHorizontal:x.sm,justifyContent:"center",borderRadius:r.pill,borderWidth:1,borderColor:p.border,backgroundColor:p.surface},
+    chipActive:{backgroundColor:p.brandSoft,borderColor:p.brand},chipText:{...type.callout,color:p.textSecondary},chipTextActive:{color:p.brand,fontWeight:"700"},
+    dateHeading:{...type.callout,color:p.textSecondary,marginTop:x.md,marginBottom:x.xs},matchRow:{flexDirection:"row",alignItems:"center",padding:x.sm,gap:x.sm,marginBottom:x.xs},
+    matchTeams:{flex:1,gap:x.xs},rowTeam:{...type.headline,fontSize:15,color:p.textPrimary,flex:1},matchRight:{width:90,alignItems:"flex-end",gap:x.xxs,borderLeftWidth:StyleSheet.hairlineWidth,borderLeftColor:p.border,paddingLeft:x.xs},rowTime:{fontSize:18,fontWeight:"700",color:p.textPrimary,fontVariant:["tabular-nums"]},
+    empty:{padding:x.xl,marginTop:x.sm},warning:{...type.caption,color:p.warning},
+    teamRow:{flexDirection:"row",alignItems:"center",padding:x.sm,gap:x.xs,marginTop:x.xs},star:{fontSize:24},selected:{...type.callout,color:p.brand},
+    segment:{flexDirection:"row",backgroundColor:p.surfaceElevated,borderRadius:r.md,padding:4,gap:4},segmentItem:{flex:1,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:r.sm,borderWidth:1,borderColor:"transparent"},
+    languageRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",padding:x.md,minHeight:48},borderTop:{borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:p.border},
+    settingRow:{flexDirection:"row",alignItems:"flex-start",justifyContent:"space-between",gap:x.sm},settingValue:{...type.headline,color:p.textPrimary,textAlign:"right",flexShrink:1,maxWidth:"60%"},
+    primary:{minHeight:48,backgroundColor:p.brand,borderRadius:r.md,alignItems:"center",justifyContent:"center",padding:x.sm},primaryText:{...type.headline,color:p.canvas,textAlign:"center"},
+    modalBackdrop:{flex:1,backgroundColor:"rgba(0,0,0,0.55)",justifyContent:"flex-end"},sheet:{backgroundColor:p.surface,borderTopLeftRadius:r.xl,borderTopRightRadius:r.xl,maxHeight:"85%"},sheetContent:{padding:x.lg,gap:x.md},sheetHandle:{width:36,height:4,borderRadius:2,backgroundColor:p.border,alignSelf:"center"},
+    tabBar:{flexDirection:"row",borderTopColor:p.border,borderTopWidth:StyleSheet.hairlineWidth,backgroundColor:p.canvas,paddingHorizontal:x.md,paddingTop:x.xs},
+    tabItem:{flex:1,alignItems:"center",justifyContent:"center",minHeight:58,gap:3},tabIcon:{width:52,height:30,borderRadius:r.pill,alignItems:"center",justifyContent:"center"},tabIconActive:{backgroundColor:p.brandSoft},tabGlyph:{fontSize:23,color:p.textSecondary},tabGlyphActive:{color:p.brand},tabLabel:{...type.caption,color:p.textSecondary},pressed:{opacity:.72}
+  });
+}
