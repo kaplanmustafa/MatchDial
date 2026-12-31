@@ -411,16 +411,16 @@ private func formatKickoffTR(_ iso: String) -> String {
 }
 
 private func convertRemoteToWidget(_ remote: RemoteMatchesPayload, favorites: [String]) -> ([WidgetMatch], [String: [TeamRecentResultItem]]) {
-    let cutoff = Date().addingTimeInterval(-120 * 60)
+    let now = Date()
     let iso = ISO8601DateFormatter()
     iso.formatOptions = [.withInternetDateTime]
 
     let sorted = remote.matches.sorted { $0.kickoffUTC < $1.kickoffUTC }
     let upcoming = sorted.filter {
-        guard let d = iso.date(from: $0.kickoffUTC) else { return true }
-        return d >= cutoff
+        guard let d = iso.date(from: $0.kickoffUTC), $0.status != "finished" else { return false }
+        return d >= now.addingTimeInterval(($0.status == "live" ? -4 : -2) * 3600)
     }
-    let source = upcoming.isEmpty ? sorted : upcoming
+    let source = upcoming
     let favSet = Set(favorites)
 
     let converted = source.map { m in
@@ -504,7 +504,7 @@ struct NextMatchProvider: AppIntentTimelineProvider {
     private func filterForTeam(_ list: [WidgetMatch], teamKey: String, favorites: [String]) -> [WidgetMatch] {
         if !teamKey.isEmpty && teamKey != "all" {
             let matched = list.filter { matchesTeamKey($0, key: teamKey) }
-            if !matched.isEmpty { return matched }
+            return matched
         }
         let favSet = Set(favorites)
         let favs = list.filter {
@@ -579,7 +579,10 @@ struct NextMatchProvider: AppIntentTimelineProvider {
             allRecent = rr
             allStandings = r.standings ?? [:]
         } else if let p = appPayload, !p.matches.isEmpty {
-            pool = p.matches
+            pool = p.matches.filter { item in
+                guard let kickoff = item.kickoffDate, item.status != "finished" else { return false }
+                return kickoff >= Date().addingTimeInterval((item.status == "live" ? -4 : -2) * 3600)
+            }
             allRecent = p.recentResults ?? [:]
             allStandings = p.standings ?? [:]
         }
