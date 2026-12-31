@@ -33,7 +33,7 @@ DEFAULT_CHANNELS = {
     "europa_league": ("TRT 1 / tabii spor", False),
     "conference_league": ("tabii spor", False),
     "turkish_cup": ("ATV / A Spor", True),
-    "super_cup": ("ATV / A Spor", True),
+    "super_cup": ("ATV", True),
 }
 
 THESPORTSDB_LEAGUES = {
@@ -157,6 +157,9 @@ def apply_channel(match: dict, overrides: dict) -> dict:
     else:
         match["channel"] = match.get("channel") or default_ch
         match["isFreeToAir"] = bool(match.get("isFreeToAir", default_free))
+    st_low = (match.get("status") or "scheduled").lower()
+    if not match.get("statusLabel"):
+        match["statusLabel"] = "CANLI" if st_low == "live" else ("MS" if st_low == "finished" else "Planlı")
     return match
 
 
@@ -168,13 +171,22 @@ def _parse_iso(value: str) -> datetime | None:
 
 
 def filter_and_dedupe(matches: list[dict]) -> list[dict]:
-    cutoff = datetime.now(timezone.utc).timestamp() - 2 * 3600
+    now_ts = datetime.now(timezone.utc).timestamp()
+    cutoff = now_ts - 2 * 3600
+    recent_finished_cutoff = now_ts - 18 * 3600
     seen: set[tuple[str, str, str]] = set()
     cleaned: list[dict] = []
     for m in sorted(matches, key=lambda x: x.get("kickoffUTC", "")):
         dt = _parse_iso(m.get("kickoffUTC", ""))
-        if dt and dt.timestamp() < cutoff:
-            continue
+        st = (m.get("status") or "scheduled").lower()
+        if dt:
+            ts = dt.timestamp()
+            if st == "live":
+                pass
+            elif st == "finished" and ts >= recent_finished_cutoff:
+                pass
+            elif ts < cutoff:
+                continue
         sig = (
             m.get("homeTeam", {}).get("id", ""),
             m.get("awayTeam", {}).get("id", ""),
@@ -243,6 +255,10 @@ def _parse_espn_events(payload: dict, league_key: str, overrides: dict) -> list[
         home_score = _to_int(home.get("score")) if match_status != "scheduled" else None
         away_score = _to_int(away.get("score")) if match_status != "scheduled" else None
 
+        status_label = "CANLI" if match_status == "live" else ("MS" if match_status == "finished" else "Planlı")
+        score_text = f"{home_score}-{away_score}" if (home_score is not None and away_score is not None) else None
+        live_minute = display_clock if match_status == "live" else None
+
         item = {
             "id": f"espn-{ev.get('id')}",
             "sport": "football",
@@ -263,9 +279,12 @@ def _parse_espn_events(payload: dict, league_key: str, overrides: dict) -> list[
             "kickoffUTC": kickoff,
             "stadium": (comp.get("venue") or {}).get("fullName"),
             "status": match_status,
+            "statusLabel": status_label,
             "homeScore": home_score,
             "awayScore": away_score,
-            "displayClock": display_clock if match_status == "live" else None,
+            "scoreText": score_text,
+            "displayClock": live_minute,
+            "liveMinute": live_minute,
         }
         results.append(apply_channel(item, overrides))
     return results
