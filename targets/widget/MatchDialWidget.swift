@@ -576,193 +576,411 @@ struct MatchDialWidgetBundle: WidgetBundle {
     }
 }
 
-// Widget presentation tokens mirror the React Native design system.
-private enum WidgetDesign {
-    static let padding: CGFloat = 14
-    static let gap: CGFloat = 8
-    static let radius: CGFloat = 12
-    static let darkCanvas = Color(red: 16/255, green: 21/255, blue: 23/255)
-    static let darkSurface = Color(red: 25/255, green: 32/255, blue: 35/255)
-    static let lightCanvas = Color(red: 245/255, green: 246/255, blue: 248/255)
-    static let lightSurface = Color.white
-}
-
 struct NextMatchWidgetView: View {
     @Environment(\.widgetFamily) var family
-    @Environment(\.colorScheme) var colorScheme
     let entry: NextMatchEntry
 
-    private var palette: TeamPalette { paletteForTeamKey(entry.activeTeamKey) }
-    private var canvas: Color { colorScheme == .dark ? WidgetDesign.darkCanvas : WidgetDesign.lightCanvas }
-    private var surface: Color { colorScheme == .dark ? WidgetDesign.darkSurface : WidgetDesign.lightSurface }
-    private var muted: Color { colorScheme == .dark ? Color(red: 164/255, green: 178/255, blue: 180/255) : Color(red: 85/255, green: 99/255, blue: 106/255) }
+    private var palette: TeamPalette {
+        if entry.activeTeamKey != "all" {
+            return paletteForTeamKey(entry.activeTeamKey)
+        }
+        if let first = entry.matches.first {
+            return paletteForTeamKey(first.homeName + " " + first.awayName)
+        }
+        return paletteForTeamKey("default")
+    }
 
     var body: some View {
         switch family {
         case .accessoryRectangular:
+            accessoryRectangularView
+        case .accessoryInline:
+            accessoryInlineView
+        case .systemSmall:
+            smallView(palette: palette)
+        case .systemMedium:
+            mediumView(palette: palette)
+        case .systemLarge, .systemExtraLarge:
+            largeView(palette: palette)
+        default:
+            mediumView(palette: palette)
+        }
+    }
+
+    private var accessoryInlineView: some View {
+        if let m = entry.matches.first {
+            Text("\(m.homeShort)-\(m.awayShort) \(m.timeTR) • \(m.shortChannel)")
+        } else {
+            Text("MatchDial")
+        }
+    }
+
+    private var accessoryRectangularView: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let m = entry.matches.first {
+                Text(m.leagueName)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Text("\(m.homeName) - \(m.awayName)")
+                    .font(.caption.bold())
+                    .lineLimit(1)
+                Text("\(m.shortDateTR) \(m.timeTR) • \(m.shortChannel)")
+                    .font(.caption2)
+                    .lineLimit(1)
+            } else {
+                Text("MatchDial")
+                    .font(.headline)
+                Text("Güncel maç yok")
+                    .font(.caption2)
+            }
+        }
+        .containerBackground(for: .widget) { Color.clear }
+    }
+
+    // Small: Two-tone horizontal split matching the same theme
+    private func smallView(palette: TeamPalette) -> some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 3) {
+                if let m = entry.matches.first {
+                    Text(m.leagueName)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(palette.accentMuted)
+                        .lineLimit(1)
+                    Text(m.homeName)
+                        .font(.system(size: 14, weight: .heavy))
+                        .foregroundStyle(palette.accentText)
+                        .lineLimit(1)
+                    Text(m.awayName)
+                        .font(.system(size: 14, weight: .heavy))
+                        .foregroundStyle(palette.accentText)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(m.shortDateTR)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(palette.accentMuted)
+                        Spacer()
+                        Text(m.timeTR)
+                            .font(.system(size: 20, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.accentText)
+                    }
+                } else {
+                    Text("MatchDial")
+                        .font(.system(size: 14, weight: .heavy))
+                        .foregroundStyle(palette.accentText)
+                    Spacer()
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(palette.accentBg)
+
             VStack(alignment: .leading, spacing: 2) {
                 if let m = entry.matches.first {
-                    Text(m.leagueName).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                    Text("\(m.homeShort) – \(m.awayShort) · \(matchValue(m))").font(.caption.bold()).lineLimit(1)
-                    Text("\(m.shortDateTR) · \(m.shortChannel)").font(.caption2).lineLimit(1)
+                    Text(m.shortChannel)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(palette.darkText)
+                        .lineLimit(1)
+                    Text(m.countdownTR)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(palette.darkMuted)
                 } else {
-                    Text("MatchDial").font(.headline)
+                    Text("Veri bekleniyor")
+                        .font(.system(size: 10))
+                        .foregroundStyle(palette.darkMuted)
                 }
             }
-            .containerBackground(for: .widget) { Color.clear }
-        case .accessoryInline:
-            if let m = entry.matches.first {
-                Text("\(m.homeShort)–\(m.awayShort) \(matchValue(m)) · \(m.shortChannel)")
-            } else { Text("MatchDial") }
-        case .systemSmall:
-            smallView
-        case .systemMedium:
-            mediumView
-        default:
-            largeView
-        }
-    }
-
-    private var brand: some View {
-        HStack(spacing: 5) {
-            RoundedRectangle(cornerRadius: 2).fill(palette.accentBg).frame(width: 8, height: 8)
-            Text("MatchDial").font(.system(size: 10, weight: .semibold)).foregroundStyle(muted)
-        }
-    }
-
-    private func matchValue(_ m: WidgetMatch) -> String {
-        if let home = m.homeScore, let away = m.awayScore, m.status == "live" || m.status == "finished" {
-            return "\(home) – \(away)"
-        }
-        return m.timeTR
-    }
-
-    private func mark(_ name: String, _ short: String) -> some View {
-        let team = paletteForTeamKey(name)
-        return Text(short)
-            .font(.system(size: 10, weight: .bold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .foregroundStyle(team.accentBg)
-            .frame(width: 26, height: 24)
-            .background(team.darkBg, in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    private func teamLine(_ name: String, _ short: String) -> some View {
-        HStack(spacing: 6) {
-            mark(name, short)
-            Text(name).font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
-        }
-    }
-
-    private func summary(_ m: WidgetMatch) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(m.leagueName).font(.system(size: 10, weight: .medium)).foregroundStyle(muted).lineLimit(1)
-            teamLine(m.homeName, m.homeShort)
-            teamLine(m.awayName, m.awayShort)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(matchValue(m)).font(.system(size: 23, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                Spacer(minLength: 0)
-                Text(m.shortDateTR).font(.system(size: 10, weight: .medium)).foregroundStyle(muted).lineLimit(1)
-            }
-            Text(m.shortChannel).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-        }
-    }
-
-    private var smallView: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            brand
-            if let m = entry.matches.first { summary(m) }
-            Spacer(minLength: 0)
-        }
-        .padding(11)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .containerBackground(for: .widget) { canvas }
-    }
-
-    private func fixtureRow(_ m: WidgetMatch) -> some View {
-        let info = m.opponentAndVenue(forTeamKey: entry.activeTeamKey)
-        return HStack(spacing: WidgetDesign.gap) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(info.opponent).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                Text(m.shortChannel).font(.system(size: 10)).foregroundStyle(muted).lineLimit(1)
-            }
-            Spacer(minLength: 2)
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(matchValue(m)).font(.system(size: 12, weight: .semibold)).monospacedDigit()
-                Text(m.shortDateTR).font(.system(size: 10)).foregroundStyle(muted).lineLimit(1)
-            }
-        }
-    }
-
-    private var mediumView: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                brand
-                if let m = entry.matches.first { summary(m) }
-            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if entry.matches.count > 1 {
-                Rectangle().fill(muted.opacity(0.22)).frame(width: 1)
-                VStack(alignment: .leading, spacing: 11) {
-                    ForEach(Array(entry.matches.dropFirst().prefix(2))) { item in
-                        fixtureRow(item)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 5)
-            }
+            .background(palette.darkBg)
         }
-        .padding(11)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .containerBackground(for: .widget) { canvas }
+        .containerBackground(for: .widget) { palette.darkBg }
     }
 
-    private var largeView: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            brand
-            if let m = entry.matches.first {
-                HStack(alignment: .center, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(m.leagueName).font(.system(size: 11)).foregroundStyle(muted).lineLimit(1)
-                        teamLine(m.homeName, m.homeShort)
-                        teamLine(m.awayName, m.awayShort)
-                    }
-                    Spacer(minLength: 0)
-                    VStack(alignment: .trailing, spacing: 4) {
-                        Text(matchValue(m)).font(.system(size: 27, weight: .bold)).monospacedDigit().minimumScaleFactor(0.75).lineLimit(1)
-                        Text(m.shortDateTR).font(.system(size: 11)).foregroundStyle(muted)
-                        Text(m.shortChannel).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                        if m.status == "live" { Text(m.countdownTR).font(.caption2).foregroundStyle(muted) }
-                        else if let date = m.kickoffDate, date > Date() { Text(date, style: .relative).font(.caption2).foregroundStyle(muted) }
-                    }
-                }
-                .padding(10)
-                .background(surface, in: RoundedRectangle(cornerRadius: WidgetDesign.radius))
-            }
-            if !entry.recentResults.isEmpty {
-                HStack(spacing: 5) {
-                    ForEach(entry.recentResults.prefix(5)) { result in
-                        Text("\(result.teamScore)–\(result.opponentScore)")
-                            .font(.system(size: 11, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(result.result == "W" ? palette.accentText : Color.primary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 5)
-                            .background(result.result == "W" ? palette.accentBg : surface, in: RoundedRectangle(cornerRadius: 6))
+    // Medium (matches IMG_4110): Left dark upcoming list, Right accent next match
+    private func mediumView(palette: TeamPalette) -> some View {
+        HStack(spacing: 0) {
+            // Left panel: Dark fixture preview
+            VStack(alignment: .leading, spacing: 0) {
+                let upcoming = Array(entry.matches.dropFirst().prefix(2))
+                if upcoming.isEmpty {
+                    Text("Yaklaşan maçlar\ngüncelleniyor")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.darkMuted)
+                } else {
+                    VStack(alignment: .leading, spacing: 11) {
+                        ForEach(upcoming) { item in
+                            let info = item.opponentAndVenue(forTeamKey: entry.activeTeamKey)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(info.opponent)
+                                    .font(.system(size: 13.5, weight: .bold))
+                                    .foregroundStyle(palette.darkText)
+                                    .lineLimit(1)
+                                Text("\(item.shortDateTR) \(item.timeTR)")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.darkMuted)
+                                    .lineLimit(1)
+                            }
+                        }
                     }
                 }
+                Spacer(minLength: 4)
+                HStack(spacing: 14) {
+                    Spacer()
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(palette.darkMuted.opacity(0.65))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(palette.darkMuted.opacity(0.85))
+                    Spacer()
+                }
             }
-            ForEach(Array(entry.matches.dropFirst().prefix(3))) { item in
-                fixtureRow(item)
-                Rectangle().fill(muted.opacity(0.15)).frame(height: 1)
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(palette.darkBg)
+
+            // Right panel: Bright accent next match hero
+            VStack(alignment: .leading, spacing: 2) {
+                if let m = entry.matches.first {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(m.leagueName)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(palette.accentMuted)
+                                .lineLimit(1)
+                            Text(m.shortChannel)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(palette.accentText)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(palette.accentText.opacity(0.75))
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Text(m.homeName)
+                        .font(.system(size: 15.5, weight: .heavy))
+                        .foregroundStyle(palette.accentText)
+                        .lineLimit(1)
+                    Text(m.awayName)
+                        .font(.system(size: 15.5, weight: .heavy))
+                        .foregroundStyle(palette.accentText)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 4)
+
+                    Text(m.shortDateTR)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(palette.accentMuted)
+                    Text(m.timeTR)
+                        .font(.system(size: 27, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.accentText)
+                } else {
+                    Text("MatchDial")
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundStyle(palette.accentText)
+                    Text("Fikstür yükleniyor")
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.accentMuted)
+                }
             }
-            Spacer(minLength: 0)
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(palette.accentBg)
         }
-        .padding(WidgetDesign.padding)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .containerBackground(for: .widget) { canvas }
+        .containerBackground(for: .widget) { palette.darkBg }
+    }
+
+    // Large (matches IMG_4111 & IMG_4112): Top accent next-match card + Bottom dark form & fixture list
+    private func largeView(palette: TeamPalette) -> some View {
+        VStack(spacing: 0) {
+            // Top Accent Header (~32% height)
+            VStack(alignment: .leading, spacing: 0) {
+                if let m = entry.matches.first {
+                    HStack(alignment: .top, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(m.leagueName)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(palette.accentMuted)
+                                .lineLimit(1)
+                            Text(m.homeName)
+                                .font(.system(size: 19, weight: .heavy))
+                                .foregroundStyle(palette.accentText)
+                                .lineLimit(1)
+                            Text(m.awayName)
+                                .font(.system(size: 19, weight: .heavy))
+                                .foregroundStyle(palette.accentText)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 6)
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(m.shortChannel)
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(palette.accentText)
+                                .lineLimit(1)
+                            Text(m.shortDateTR)
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(palette.accentMuted)
+                            Text(m.timeTR)
+                                .font(.system(size: 29, weight: .heavy, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(palette.accentText)
+                        }
+                    }
+
+                    Spacer(minLength: 6)
+
+                    Text(m.countdownTR)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(palette.accentText.opacity(0.9))
+                } else {
+                    Text("MatchDial")
+                        .font(.system(size: 20, weight: .heavy))
+                        .foregroundStyle(palette.accentText)
+                    Text("Uygulamadan takım seç veya yenile")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.accentMuted)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(height: 112)
+            .background(palette.accentBg)
+
+            // Bottom Dark Body: Optional Son 5 maç bar (IMG_4112) + Fikstür list (IMG_4111)
+            VStack(alignment: .leading, spacing: 10) {
+                if !entry.recentResults.isEmpty {
+                    let wins = entry.recentResults.filter { $0.result == "W" }.count
+                    let draws = entry.recentResults.filter { $0.result == "D" }.count
+                    let losses = entry.recentResults.filter { $0.result == "L" }.count
+                    let total = max(1, entry.recentResults.count)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            Text("Son \(entry.recentResults.count) maç")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(palette.darkMuted)
+                            Spacer(minLength: 4)
+                            ForEach(entry.recentResults) { r in
+                                let isWin = r.result == "W"
+                                Text("\(r.teamScore)–\(r.opponentScore)")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(isWin ? palette.accentText : palette.darkText)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(isWin ? palette.accentBg : Color.clear)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .stroke(isWin ? palette.accentBg : palette.darkText.opacity(0.65), lineWidth: 1.1)
+                                    )
+                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            }
+                        }
+
+                        Text("\(wins) galibiyet, \(draws) beraberlik, \(losses) mağlubiyet")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(palette.darkMuted)
+
+                        GeometryReader { geo in
+                            let wRatio = CGFloat(wins) / CGFloat(total)
+                            let dRatio = CGFloat(draws) / CGFloat(total)
+                            HStack(spacing: 2) {
+                                if wins > 0 {
+                                    RoundedRectangle(cornerRadius: 2)
+                                        .fill(palette.accentBg)
+                                        .frame(width: max(6, geo.size.width * wRatio - 2))
+                                }
+                                if draws > 0 {
+                                    RoundedRectangle(cornerRadius: 2)
+                                        .fill(palette.darkText.opacity(0.45))
+                                        .frame(width: max(6, geo.size.width * dRatio - 2))
+                                }
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(palette.darkText.opacity(0.18))
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
+                        .frame(height: 5)
+                    }
+                }
+
+                // Fikstür Header
+                HStack {
+                    Text("Fikstür")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(palette.darkText)
+                    Spacer()
+                    HStack(spacing: 14) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(palette.darkMuted.opacity(0.65))
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(palette.darkMuted.opacity(0.85))
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(palette.darkMuted.opacity(0.85))
+                    }
+                }
+
+                let rowLimit = entry.recentResults.isEmpty ? 5 : 4
+                let upcoming = Array(entry.matches.dropFirst().prefix(rowLimit))
+                if upcoming.isEmpty {
+                    Text("Başka yaklaşan maç bulunamadı.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.darkMuted)
+                } else {
+                    VStack(spacing: entry.recentResults.isEmpty ? 11 : 8) {
+                        ForEach(upcoming) { item in
+                            let info = item.opponentAndVenue(forTeamKey: entry.activeTeamKey)
+                            let metaParts = [item.leagueName, info.venue, item.shortChannel]
+                                .filter { !$0.isEmpty }
+                                .joined(separator: ", ")
+                            HStack(alignment: .center, spacing: 8) {
+                                VStack(alignment: .leading, spacing: 1.5) {
+                                    Text(info.opponent)
+                                        .font(.system(size: 13.5, weight: .bold))
+                                        .foregroundStyle(palette.darkText)
+                                        .lineLimit(1)
+                                    Text(metaParts)
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(palette.darkMuted)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 4)
+                                VStack(alignment: .trailing, spacing: 1.5) {
+                                    Text(item.shortDateTR)
+                                        .font(.system(size: 11.5, weight: .bold))
+                                        .foregroundStyle(palette.darkText)
+                                        .lineLimit(1)
+                                    Text(item.timeTR)
+                                        .font(.system(size: 11.5, weight: .medium))
+                                        .monospacedDigit()
+                                        .foregroundStyle(palette.darkMuted)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(palette.darkBg)
+        }
+        .containerBackground(for: .widget) { palette.darkBg }
     }
 }
 
