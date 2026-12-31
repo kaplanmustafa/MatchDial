@@ -1,0 +1,48 @@
+[
+  {
+    "id": "super-cup-2026-sf1-gal-kon",
+    "sport": "football",
+    "league": "super_cup",
+    "matchday": "Yarı Final",
+    "homeTeam": {
+      "id": "galatasaray",
+      "name": "Galatasaray",
+      "shortName": "GAL",
+      "country": "TR"
+    },
+    "awayTeam": {
+      "id": "konyaspor",
+      "name": "Konyaspor",
+      "shortName": "KON",
+      "country": "TR"
+    },
+    "kickoffUTC": "2027-01-04T17:30:00Z",
+    "stadium": "Yeni Adana Stadyumu, Adana",
+    "channel": "ATV",
+    "isFreeToAir": true,
+    "status": "scheduled"
+  },
+  {
+    "id": "super-cup-2026-sf2-ts-fb",
+    "sport": "football",
+    "league": "super_cup",
+    "matchday": "Yarı Final",
+    "homeTeam": {
+      "id": "trabzonspor",
+      "name": "Trabzonspor",
+      "shortName": "TS",
+      "country": "TR"
+    },
+    "awayTeam": {
+      "id": "fenerbahce",
+      "name": "Fenerbahçe",
+      "shortName": "FB",
+      "country": "TR"
+    },
+    "kickoffUTC": "2027-01-05T17:30:00Z",
+    "stadium": "Gürsel Aksel Stadyumu, İzmir",
+    "channel": "ATV",
+    "isFreeToAir": true,
+    "status": "scheduled"
+  }
+]
