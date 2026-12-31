@@ -5,14 +5,15 @@ Harici paket gerektirmez (sadece Python standart kütüphanesi).
 Veri önceliği (tümü ücretsiz):
 1. API_FOOTBALL_KEY varsa -> API-Football (ücretsiz planda 2026-2027 kısıtlıysa otomatik atlanır)
 2. ESPN açık fikstür JSON API -> Süper Lig + UCL + UEL + UECL (anahtar gerekmez, güncel 2026-2027)
-3. FOOTBALL_DATA_API_KEY varsa -> football-data.org (Şampiyonlar Ligi)
-4. Hiçbiri veri döndürmezse -> TheSportsDB ücretsiz açık uç noktası (yedek)
-
-Opsiyonel data/channel_overrides.json dosyasıyla belirli maçlara özel
-Türkiye TV kanalı atanabilir.
+3. TheSportsDB Türkiye Kupası (4960) -> Ziraat Türkiye Kupası maçları ESPN listesine eklenir
+4. Opsiyonel data/manual_matches.json -> Süper Kupa gibi özel kupa maçları korunarak eklenir
+5. FOOTBALL_DATA_API_KEY varsa -> football-data.org (Şampiyonlar Ligi)
+6. Hiçbiri veri döndürmezse -> TheSportsDB ücretsiz açık uç noktası (yedek)
 """
 
+import http.client
 import json
+import time
 import os
 import re
 import sys
@@ -24,6 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = ROOT / "data" / "matches.json"
 OVERRIDES_PATH = ROOT / "data" / "channel_overrides.json"
+MANUAL_MATCHES_PATH = ROOT / "data" / "manual_matches.json"
 
 DEFAULT_CHANNELS = {
     "super_lig": ("beIN Sports 1", False),
@@ -31,6 +33,7 @@ DEFAULT_CHANNELS = {
     "europa_league": ("TRT 1 / tabii spor", False),
     "conference_league": ("tabii spor", False),
     "turkish_cup": ("ATV / A Spor", True),
+    "super_cup": ("ATV / A Spor", True),
 }
 
 THESPORTSDB_LEAGUES = {
@@ -38,6 +41,7 @@ THESPORTSDB_LEAGUES = {
     "champions_league": "4480",
     "europa_league": "4481",
     "conference_league": "5071",
+    "turkish_cup": "4960",
 }
 
 API_FOOTBALL_LEAGUES = {
@@ -94,6 +98,18 @@ def load_overrides() -> dict:
         return {}
 
 
+def load_manual_matches(overrides: dict) -> list[dict]:
+    if not MANUAL_MATCHES_PATH.exists():
+        return []
+    try:
+        data = json.loads(MANUAL_MATCHES_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, list):
+            return [apply_channel(dict(m), overrides) for m in data if isinstance(m, dict)]
+    except Exception as exc:
+        print(f"manual_matches.json okunamadı: {exc}", file=sys.stderr)
+    return []
+
+
 def _has_turkish_team(match: dict) -> bool:
     return (
         match.get("homeTeam", {}).get("country") == "TR"
@@ -139,8 +155,8 @@ def apply_channel(match: dict, overrides: dict) -> dict:
         match["channel"] = ov.get("channel", default_ch)
         match["isFreeToAir"] = bool(ov.get("isFreeToAir", default_free))
     else:
-        match["channel"] = default_ch
-        match["isFreeToAir"] = default_free
+        match["channel"] = match.get("channel") or default_ch
+        match["isFreeToAir"] = bool(match.get("isFreeToAir", default_free))
     return match
 
 
@@ -171,13 +187,25 @@ def filter_and_dedupe(matches: list[dict]) -> list[dict]:
     return cleaned
 
 
-def http_get_json(url: str, headers: dict | None = None) -> dict:
+def http_get_json(url: str, headers: dict | None = None, retries: int = 2) -> dict:
     hdrs = {"Accept": "application/json", "User-Agent": USER_AGENT}
     if headers:
         hdrs.update(headers)
     req = urllib.request.Request(url, headers=hdrs)
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    last_exc: Exception | None = None
+    for attempt in range(retries + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
+            last_exc = exc
+            if attempt < retries:
+                time.sleep(0.8 * (attempt + 1))
+                continue
+            raise
+    if last_exc:
+        raise last_exc
+    return {}
 
 
 def _parse_espn_events(payload: dict, league_key: str, overrides: dict) -> list[dict]:
@@ -246,7 +274,7 @@ def fetch_espn_fixtures(overrides: dict) -> list[dict]:
                     if isinstance(c, str) and c[:10] >= today_iso
                 ]
                 dates_to_check = upcoming_dates[:8]
-            except urllib.error.URLError as exc:
+            except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
                 print(f"ESPN takvim hatası ({league_key}): {exc}", file=sys.stderr)
             if not dates_to_check:
                 dates_to_check = [(now + timedelta(days=d)).strftime("%Y%m%d") for d in range(0, 26)]
@@ -254,13 +282,13 @@ def fetch_espn_fixtures(overrides: dict) -> list[dict]:
             dates_to_check = [
                 (now + timedelta(days=d)).strftime("%Y%m%d")
                 for d in range(0, 36)
-                if (now + timedelta(days=d)).weekday() in (1, 2)  # Salı, Çarşamba
+                if (now + timedelta(days=d)).weekday() in (1, 2)
             ]
         else:
             dates_to_check = [
                 (now + timedelta(days=d)).strftime("%Y%m%d")
                 for d in range(0, 36)
-                if (now + timedelta(days=d)).weekday() == 3  # Perşembe
+                if (now + timedelta(days=d)).weekday() == 3
             ]
 
         league_matches: list[dict] = []
@@ -268,10 +296,9 @@ def fetch_espn_fixtures(overrides: dict) -> list[dict]:
             try:
                 payload = http_get_json(f"{base_url}?dates={ds}")
                 league_matches.extend(_parse_espn_events(payload, league_key, overrides))
-            except urllib.error.URLError as exc:
+            except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
                 print(f"ESPN hatası ({league_key}/{ds}): {exc}", file=sys.stderr)
 
-        # Avrupa liglerinde Türk takımları öncelikli, toplamda dengeli limit
         if league_key != "super_lig" and len(league_matches) > 16:
             tr_games = [m for m in league_matches if _has_turkish_team(m)]
             eu_games = [m for m in league_matches if not _has_turkish_team(m)]
@@ -282,55 +309,61 @@ def fetch_espn_fixtures(overrides: dict) -> list[dict]:
     return matches
 
 
+def fetch_thesportsdb_league(league_key: str, league_id: str, overrides: dict) -> list[dict]:
+    url = f"https://www.thesportsdb.com/api/v1/json/123/eventsnextleague.php?id={league_id}"
+    try:
+        payload = http_get_json(url)
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        print(f"TheSportsDB hatası ({league_key}): {exc}", file=sys.stderr)
+        return []
+
+    matches = []
+    for ev in (payload.get("events") or [])[:15]:
+        home_name = (ev.get("strHomeTeam") or "").strip()
+        away_name = (ev.get("strAwayTeam") or "").strip()
+        date_str = (ev.get("dateEvent") or "").strip()
+        time_str = (ev.get("strTime") or "17:00:00").strip()[:8]
+        if not (home_name and away_name and date_str):
+            continue
+        if len(time_str) == 5:
+            time_str = f"{time_str}:00"
+        kickoff = f"{date_str}T{time_str}Z"
+        item = {
+            "id": f"tsdb-{ev.get('idEvent')}",
+            "sport": "football",
+            "league": league_key,
+            "matchday": f"Hafta {ev.get('intRound')}" if ev.get("intRound") else None,
+            "homeTeam": {
+                "id": slugify(home_name),
+                "name": home_name,
+                "shortName": short_code(home_name),
+                "country": "TR" if is_turkish_team(home_name) else "EU",
+            },
+            "awayTeam": {
+                "id": slugify(away_name),
+                "name": away_name,
+                "shortName": short_code(away_name),
+                "country": "TR" if is_turkish_team(away_name) else "EU",
+            },
+            "kickoffUTC": kickoff,
+            "stadium": ev.get("strVenue") or None,
+            "status": "scheduled",
+        }
+        matches.append(apply_channel(item, overrides))
+    return matches
+
+
 def fetch_thesportsdb(overrides: dict) -> list[dict]:
     matches = []
     for league_key, league_id in THESPORTSDB_LEAGUES.items():
-        url = f"https://www.thesportsdb.com/api/v1/json/123/eventsnextleague.php?id={league_id}"
-        try:
-            payload = http_get_json(url)
-        except urllib.error.URLError as exc:
-            print(f"TheSportsDB hatası ({league_key}): {exc}", file=sys.stderr)
-            continue
-
-        for ev in (payload.get("events") or [])[:15]:
-            home_name = (ev.get("strHomeTeam") or "").strip()
-            away_name = (ev.get("strAwayTeam") or "").strip()
-            date_str = (ev.get("dateEvent") or "").strip()
-            time_str = (ev.get("strTime") or "17:00:00").strip()[:8]
-            if not (home_name and away_name and date_str):
-                continue
-            if len(time_str) == 5:
-                time_str = f"{time_str}:00"
-            kickoff = f"{date_str}T{time_str}Z"
-            item = {
-                "id": f"tsdb-{ev.get('idEvent')}",
-                "sport": "football",
-                "league": league_key,
-                "matchday": f"Hafta {ev.get('intRound')}" if ev.get("intRound") else None,
-                "homeTeam": {
-                    "id": slugify(home_name),
-                    "name": home_name,
-                    "shortName": short_code(home_name),
-                    "country": "TR" if is_turkish_team(home_name) else "EU",
-                },
-                "awayTeam": {
-                    "id": slugify(away_name),
-                    "name": away_name,
-                    "shortName": short_code(away_name),
-                    "country": "TR" if is_turkish_team(away_name) else "EU",
-                },
-                "kickoffUTC": kickoff,
-                "stadium": ev.get("strVenue") or None,
-                "status": "scheduled",
-            }
-            matches.append(apply_channel(item, overrides))
+        matches.extend(fetch_thesportsdb_league(league_key, league_id, overrides))
     return matches
 
 
 def _api_football_call(url: str, headers: dict, label: str) -> list[dict]:
     try:
         payload = http_get_json(url, headers=headers)
-    except urllib.error.URLError as exc:
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
         print(f"API-Football ağ hatası ({label}): {exc}")
         return []
 
@@ -455,6 +488,12 @@ def main() -> int:
         if tsdb:
             matches = tsdb
             source_note = "TheSportsDB açık fikstür + Türkiye yayıncı kuralları"
+    else:
+        # Ziraat Türkiye Kupası (4960) maçlarını da ücretsiz ekle
+        ztk = fetch_thesportsdb_league("turkish_cup", "4960", overrides)
+        if ztk:
+            matches.extend(ztk)
+            source_note += " + Ziraat Türkiye Kupası"
 
     if fd_key:
         try:
@@ -462,8 +501,13 @@ def main() -> int:
             if cl:
                 matches = [m for m in matches if m.get("league") != "champions_league"] + cl
                 source_note = (source_note + " + football-data.org (UCL)").strip(" +")
-        except urllib.error.URLError as exc:
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
             print(f"football-data.org hatası: {exc}", file=sys.stderr)
+
+    manual = load_manual_matches(overrides)
+    if manual:
+        matches.extend(manual)
+        source_note += " + özel kupa maçları"
 
     if not matches:
         print("Hiçbir kaynaktan yeni maç alınamadı; mevcut data/matches.json korundu.")

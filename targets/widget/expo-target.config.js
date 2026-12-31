@@ -4,6 +4,7 @@ module.exports = {
   name: "MatchDialWidget",
   bundleIdentifier: ".widget",
   deploymentTarget: "17.0",
+  frameworks: ["SwiftUI", "WidgetKit", "AppIntents"],
   entitlements: {
     "com.apple.security.application-groups": ["group.com.kaplanmustafa.matchdial"],
   },
