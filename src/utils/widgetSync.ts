@@ -123,6 +123,7 @@ export function syncWidgetData(
     const sharedPayload = buildWidgetPayload(payload, favorites, lang);
     storage.set(WIDGET_STORAGE_KEY, JSON.stringify(sharedPayload));
     ExtensionStorage.reloadWidget(WIDGET_KIND);
+    ExtensionStorage.reloadWidget();
   } catch {
     // Ignore when running inside Expo Go where the native ExtensionStorage module isn't linked.
   }

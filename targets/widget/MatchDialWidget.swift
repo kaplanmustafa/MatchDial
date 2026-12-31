@@ -3,6 +3,8 @@ import SwiftUI
 
 private let appGroupID = "group.com.kaplanmustafa.matchdial"
 private let widgetStorageKey = "widget_payload_v1"
+private let remoteMatchesCacheKey = "remote_matches_cache_v1"
+private let remoteMatchesURLString = "https://raw.githubusercontent.com/kaplanmustafa/MatchDial/main/data/matches.json"
 
 struct WidgetMatch: Codable, Identifiable {
     let id: String
@@ -70,6 +72,99 @@ struct WidgetSharedPayload: Codable {
     let matches: [WidgetMatch]
 }
 
+// GitHub raw data/matches.json doğrudan çözümleme modelleri (App Group boşsa devreye girer)
+private struct RemoteTeam: Codable {
+    let id: String?
+    let name: String
+    let shortName: String?
+    let country: String?
+}
+
+private struct RemoteMatchItem: Codable {
+    let id: String
+    let league: String
+    let homeTeam: RemoteTeam
+    let awayTeam: RemoteTeam
+    let kickoffUTC: String
+    let channel: String
+    let isFreeToAir: Bool?
+}
+
+private struct RemoteMatchesPayload: Codable {
+    let updatedAt: String?
+    let matches: [RemoteMatchItem]
+}
+
+private func leagueDisplayName(_ league: String) -> String {
+    switch league {
+    case "super_lig":
+        return "Süper Lig"
+    case "champions_league":
+        return "UCL"
+    case "europa_league":
+        return "UEL"
+    case "conference_league":
+        return "UECL"
+    case "turkish_cup":
+        return "ZTK"
+    default:
+        return "Maç"
+    }
+}
+
+private func parseISODate(_ value: String) -> Date? {
+    let isoFrac = ISO8601DateFormatter()
+    isoFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let d = isoFrac.date(from: value) {
+        return d
+    }
+    let iso = ISO8601DateFormatter()
+    iso.formatOptions = [.withInternetDateTime]
+    return iso.date(from: value)
+}
+
+private func formatIstanbulText(_ isoString: String) -> String {
+    guard let date = parseISODate(isoString) else { return isoString }
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "tr_TR")
+    formatter.timeZone = TimeZone(identifier: "Europe/Istanbul") ?? TimeZone(secondsFromGMT: 3 * 3600)
+    formatter.dateFormat = "d MMM HH:mm"
+    return formatter.string(from: date)
+}
+
+private func convertRemotePayload(_ remote: RemoteMatchesPayload, now: Date) -> [WidgetMatch] {
+    let cutoff = now.addingTimeInterval(-110 * 60)
+    let sorted = remote.matches.sorted { $0.kickoffUTC < $1.kickoffUTC }
+    let upcoming = sorted.filter { item in
+        guard let d = parseISODate(item.kickoffUTC) else { return true }
+        return d >= cutoff
+    }
+    let source = upcoming.isEmpty ? sorted : upcoming
+    return Array(source.prefix(6)).map { item in
+        let isTR = item.homeTeam.country == "TR" || item.awayTeam.country == "TR"
+        let homeShort = (item.homeTeam.shortName?.isEmpty == false)
+            ? item.homeTeam.shortName!
+            : String(item.homeTeam.name.prefix(3)).uppercased()
+        let awayShort = (item.awayTeam.shortName?.isEmpty == false)
+            ? item.awayTeam.shortName!
+            : String(item.awayTeam.name.prefix(3)).uppercased()
+        return WidgetMatch(
+            id: item.id,
+            homeName: item.homeTeam.name,
+            awayName: item.awayTeam.name,
+            homeShort: homeShort,
+            awayShort: awayShort,
+            league: item.league,
+            leagueName: leagueDisplayName(item.league),
+            kickoffUTC: item.kickoffUTC,
+            kickoffText: formatIstanbulText(item.kickoffUTC),
+            channel: item.channel,
+            isFreeToAir: item.isFreeToAir,
+            isFavorite: isTR
+        )
+    }
+}
+
 struct NextMatchEntry: TimelineEntry {
     let date: Date
     let matches: [WidgetMatch]
@@ -108,7 +203,7 @@ struct NextMatchProvider: TimelineProvider {
         ),
     ]
 
-    private func loadSharedMatches(now: Date) -> (matches: [WidgetMatch], isPlaceholder: Bool) {
+    private func loadAppGroupMatches(now: Date) -> [WidgetMatch]? {
         guard
             let defaults = UserDefaults(suiteName: appGroupID),
             let raw = defaults.string(forKey: widgetStorageKey),
@@ -116,7 +211,7 @@ struct NextMatchProvider: TimelineProvider {
             let payload = try? JSONDecoder().decode(WidgetSharedPayload.self, from: data),
             !payload.matches.isEmpty
         else {
-            return (Self.samples, true)
+            return nil
         }
 
         let cutoff = now.addingTimeInterval(-110 * 60)
@@ -124,9 +219,42 @@ struct NextMatchProvider: TimelineProvider {
             guard let kickoffDate = match.kickoffDate else { return true }
             return kickoffDate >= cutoff
         }
+        return upcoming.isEmpty ? payload.matches : upcoming
+    }
 
-        let finalMatches = upcoming.isEmpty ? payload.matches : upcoming
-        return (finalMatches, false)
+    private func loadCachedRemoteMatches(now: Date) -> [WidgetMatch]? {
+        guard
+            let data = UserDefaults.standard.data(forKey: remoteMatchesCacheKey),
+            let remote = try? JSONDecoder().decode(RemoteMatchesPayload.self, from: data),
+            !remote.matches.isEmpty
+        else {
+            return nil
+        }
+        return convertRemotePayload(remote, now: now)
+    }
+
+    private func fetchRemoteMatches(now: Date, completion: @escaping ([WidgetMatch]?) -> Void) {
+        guard let url = URL(string: remoteMatchesURLString) else {
+            completion(nil)
+            return
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            guard
+                error == nil,
+                let http = response as? HTTPURLResponse,
+                (200...299).contains(http.statusCode),
+                let data = data,
+                let remote = try? JSONDecoder().decode(RemoteMatchesPayload.self, from: data),
+                !remote.matches.isEmpty
+            else {
+                completion(nil)
+                return
+            }
+            UserDefaults.standard.set(data, forKey: remoteMatchesCacheKey)
+            completion(convertRemotePayload(remote, now: now))
+        }.resume()
     }
 
     func placeholder(in context: Context) -> NextMatchEntry {
@@ -135,16 +263,43 @@ struct NextMatchProvider: TimelineProvider {
 
     func getSnapshot(in context: Context, completion: @escaping (NextMatchEntry) -> Void) {
         let now = Date()
-        let loaded = loadSharedMatches(now: now)
-        completion(NextMatchEntry(date: now, matches: loaded.matches, isPlaceholderData: loaded.isPlaceholder))
+        if let groupMatches = loadAppGroupMatches(now: now) {
+            completion(NextMatchEntry(date: now, matches: groupMatches, isPlaceholderData: false))
+            return
+        }
+        if let cached = loadCachedRemoteMatches(now: now) {
+            completion(NextMatchEntry(date: now, matches: cached, isPlaceholderData: false))
+            return
+        }
+        completion(NextMatchEntry(date: now, matches: Self.samples, isPlaceholderData: true))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<NextMatchEntry>) -> Void) {
         let now = Date()
-        let loaded = loadSharedMatches(now: now)
-        let entry = NextMatchEntry(date: now, matches: loaded.matches, isPlaceholderData: loaded.isPlaceholder)
-        let next = Calendar.current.date(byAdding: .minute, value: 30, to: now) ?? now.addingTimeInterval(1800)
-        completion(Timeline(entries: [entry], policy: .after(next)))
+        let nextRefresh = Calendar.current.date(byAdding: .minute, value: 30, to: now) ?? now.addingTimeInterval(1800)
+
+        if let groupMatches = loadAppGroupMatches(now: now) {
+            let entry = NextMatchEntry(date: now, matches: groupMatches, isPlaceholderData: false)
+            completion(Timeline(entries: [entry], policy: .after(nextRefresh)))
+            return
+        }
+
+        // App Group boşsa doğrudan GitHub'dan güncel data/matches.json verisini çek
+        fetchRemoteMatches(now: now) { remoteMatches in
+            if let remoteMatches, !remoteMatches.isEmpty {
+                let entry = NextMatchEntry(date: now, matches: remoteMatches, isPlaceholderData: false)
+                completion(Timeline(entries: [entry], policy: .after(nextRefresh)))
+                return
+            }
+            if let cached = self.loadCachedRemoteMatches(now: now) {
+                let entry = NextMatchEntry(date: now, matches: cached, isPlaceholderData: false)
+                completion(Timeline(entries: [entry], policy: .after(nextRefresh)))
+                return
+            }
+            let retry = Calendar.current.date(byAdding: .minute, value: 10, to: now) ?? now.addingTimeInterval(600)
+            let entry = NextMatchEntry(date: now, matches: Self.samples, isPlaceholderData: true)
+            completion(Timeline(entries: [entry], policy: .after(retry)))
+        }
     }
 }
 
