@@ -21,6 +21,18 @@ jobs:
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
           FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
         run: python3 scripts/update_matches.py
+      - name: Validate JSON files
+        run: |
+          python3 - << 'EOF'
+          import json
+          from pathlib import Path
+          d = json.loads(Path("data/matches.json").read_text(encoding="utf-8"))
+          assert isinstance(d.get("matches"), list) and len(d["matches"]) > 0, "matches list empty"
+          ov_path = Path("data/channel_overrides.json")
+          if ov_path.exists():
+              json.loads(ov_path.read_text(encoding="utf-8"))
+          print("Validated OK:", len(d["matches"]), "matches")
+          EOF
       - name: Commit changes
         run: |
           if git diff --quiet data/matches.json; then

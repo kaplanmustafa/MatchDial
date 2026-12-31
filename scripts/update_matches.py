@@ -84,18 +84,81 @@ def load_overrides() -> dict:
         return {}
 
 
+def _has_turkish_team(match: dict) -> bool:
+    return (
+        match.get("homeTeam", {}).get("country") == "TR"
+        or match.get("awayTeam", {}).get("country") == "TR"
+    )
+
+
 def apply_channel(match: dict, overrides: dict) -> dict:
     league = match.get("league", "super_lig")
     default_ch, default_free = DEFAULT_CHANNELS.get(league, ("Yayın bekleniyor", False))
+
+    by_id = overrides.get("byMatchId") if isinstance(overrides.get("byMatchId"), dict) else {}
+    by_pair = overrides.get("byTeamPair") if isinstance(overrides.get("byTeamPair"), dict) else {}
+    league_defaults = overrides.get("leagueDefaults") if isinstance(overrides.get("leagueDefaults"), dict) else {}
+
+    has_tr = _has_turkish_team(match)
+    if has_tr and league in ("champions_league", "europa_league", "conference_league"):
+        tr_rule = league_defaults.get(f"{league}_tr")
+        if isinstance(tr_rule, dict):
+            default_ch = tr_rule.get("channel", default_ch)
+            default_free = bool(tr_rule.get("isFreeToAir", default_free))
+        elif league in ("champions_league", "europa_league"):
+            default_ch, default_free = "TRT 1", True
+    elif isinstance(league_defaults.get(league), dict):
+        ld = league_defaults[league]
+        default_ch = ld.get("channel", default_ch)
+        default_free = bool(ld.get("isFreeToAir", default_free))
+    elif league in ("champions_league", "europa_league", "conference_league") and not has_tr:
+        default_ch, default_free = "tabii spor", False
+
+    match_id = match.get("id", "")
     key_pair = f"{match['homeTeam']['id']}-{match['awayTeam']['id']}"
-    ov = overrides.get(match.get("id")) or overrides.get(key_pair)
-    if isinstance(ov, dict):
+    rev_pair = f"{match['awayTeam']['id']}-{match['homeTeam']['id']}"
+
+    ov = (
+        by_id.get(match_id)
+        or overrides.get(match_id)
+        or by_pair.get(key_pair)
+        or overrides.get(key_pair)
+        or by_pair.get(rev_pair)
+    )
+    if isinstance(ov, dict) and "channel" in ov:
         match["channel"] = ov.get("channel", default_ch)
         match["isFreeToAir"] = bool(ov.get("isFreeToAir", default_free))
     else:
         match["channel"] = default_ch
         match["isFreeToAir"] = default_free
     return match
+
+
+def _parse_iso(value: str) -> datetime | None:
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def filter_and_dedupe(matches: list[dict]) -> list[dict]:
+    cutoff = datetime.now(timezone.utc).timestamp() - 2 * 3600
+    seen: set[tuple[str, str, str]] = set()
+    cleaned: list[dict] = []
+    for m in sorted(matches, key=lambda x: x.get("kickoffUTC", "")):
+        dt = _parse_iso(m.get("kickoffUTC", ""))
+        if dt and dt.timestamp() < cutoff:
+            continue
+        sig = (
+            m.get("homeTeam", {}).get("id", ""),
+            m.get("awayTeam", {}).get("id", ""),
+            m.get("kickoffUTC", "")[:13],
+        )
+        if sig in seen:
+            continue
+        seen.add(sig)
+        cleaned.append(m)
+    return cleaned
 
 
 def http_get_json(url: str, headers: dict | None = None) -> dict:
@@ -263,7 +326,10 @@ def main() -> int:
         print("Hiçbir kaynaktan yeni maç alınamadı; mevcut data/matches.json korundu.")
         return 0
 
-    matches.sort(key=lambda m: m.get("kickoffUTC", ""))
+    matches = filter_and_dedupe(matches)
+    if not matches:
+        print("Filtreleme sonrası güncel maç kalmadı; mevcut data/matches.json korundu.")
+        return 0
     updated = {
         "updatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "season": "2026-2027",

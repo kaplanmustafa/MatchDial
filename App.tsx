@@ -99,6 +99,36 @@ function formatIstanbul(iso: string, lang: LanguageCode): string {
   }
 }
 
+function formatTimeOnly(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  try {
+    return new Intl.DateTimeFormat("tr-TR", {
+      timeZone: "Europe/Istanbul",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(d);
+  } catch {
+    const tr = new Date(d.getTime() + 3 * 60 * 60 * 1000);
+    return `${String(tr.getUTCHours()).padStart(2, "0")}:${String(tr.getUTCMinutes()).padStart(2, "0")}`;
+  }
+}
+
+function formatDateOnly(iso: string, lang: LanguageCode): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  try {
+    return new Intl.DateTimeFormat(lang, {
+      timeZone: "Europe/Istanbul",
+      day: "numeric",
+      month: "short",
+    }).format(d);
+  } catch {
+    const tr = new Date(d.getTime() + 3 * 60 * 60 * 1000);
+    return `${tr.getUTCDate()} ${MONTHS_TR[tr.getUTCMonth()] ?? ""}`;
+  }
+}
+
 function countdown(iso: string, lang: LanguageCode): string {
   const diffSec = Math.floor((new Date(iso).getTime() - Date.now()) / 1000);
   if (diffSec <= -6300) return t(lang, "finished");
@@ -106,9 +136,57 @@ function countdown(iso: string, lang: LanguageCode): string {
   const days = Math.floor(diffSec / 86400);
   const hours = Math.floor((diffSec % 86400) / 3600);
   const mins = Math.max(1, Math.floor((diffSec % 3600) / 60));
+  if (lang === "tr") {
+    if (days > 0) return `${days}g ${hours}s`;
+    if (hours > 0) return `${hours}s ${mins}d`;
+    return `${mins}d`;
+  }
   if (days > 0) return `${days}d ${hours}h`;
   if (hours > 0) return `${hours}h ${mins}m`;
   return `${mins}m`;
+}
+
+function teamInitial(team: TeamInfo): string {
+  return (team.shortName || team.name.slice(0, 3)).toUpperCase().slice(0, 3);
+}
+
+function TeamBadge({
+  code,
+  accent,
+  size = 36,
+  onDark = false,
+}: {
+  code: string;
+  accent: string;
+  size?: number;
+  onDark?: boolean;
+}) {
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: onDark ? "rgba(255,255,255,0.16)" : `${accent}20`,
+        borderWidth: 1,
+        borderColor: onDark ? "rgba(255,255,255,0.28)" : `${accent}55`,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Text
+        style={{
+          color: onDark ? "#FFFFFF" : accent,
+          fontSize: Math.round(size * 0.3),
+          fontWeight: "800",
+          letterSpacing: 0.3,
+        }}
+        numberOfLines={1}
+      >
+        {code}
+      </Text>
+    </View>
+  );
 }
 
 function MatchDialApp() {
@@ -235,272 +313,461 @@ function MatchDialApp() {
     return sorted.find((m) => favorites.includes(m.homeTeam.id) || favorites.includes(m.awayTeam.id)) ?? sorted[0];
   }, [payload, favorites]);
 
-  const filters: { id: Filter; label: string }[] = [
+  const filters: { id: Filter; label: string; color?: string }[] = [
     { id: "all", label: t(lang, "filter_all") },
-    { id: "favorites", label: t(lang, "filter_favorites") },
-    { id: "super_lig", label: t(lang, "league_super_lig") },
-    { id: "champions_league", label: t(lang, "league_champions_league") },
-    { id: "europa_league", label: t(lang, "league_europa_league") },
-    { id: "conference_league", label: t(lang, "league_conference_league") },
+    { id: "favorites", label: `★ ${t(lang, "filter_favorites")}` },
+    { id: "super_lig", label: t(lang, "league_super_lig"), color: DS.leagueAccent.super_lig },
+    { id: "champions_league", label: t(lang, "league_champions_league"), color: DS.leagueAccent.champions_league },
+    { id: "europa_league", label: t(lang, "league_europa_league"), color: DS.leagueAccent.europa_league },
+    { id: "conference_league", label: t(lang, "league_conference_league"), color: DS.leagueAccent.conference_league },
   ];
+
+  const heroAccent = heroMatch ? DS.leagueAccent[heroMatch.league] : c.brand;
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <SafeAreaProvider>
-        <SafeAreaView style={[styles.safe, { backgroundColor: c.canvas }]} edges={["top", "left", "right"]}>
-        <StatusBar style={isDark ? "light" : "dark"} />
+        <SafeAreaView style={[styles.safe, { backgroundColor: c.canvas }]} edges={["top", "left", "right", "bottom"]}>
+          <StatusBar style={isDark ? "light" : "dark"} />
 
-        <View style={styles.header}>
-          <Text style={[DS.typography.display, { color: c.textPrimary }]}>MatchDial</Text>
-          <Text style={[DS.typography.caption, { color: c.textSecondary }]}>{payload.season}</Text>
-        </View>
+          <View style={styles.header}>
+            <View style={styles.brandRow}>
+              <View style={[styles.liveDot, { backgroundColor: c.brand }]} />
+              <Text style={[DS.typography.display, { color: c.textPrimary, letterSpacing: -0.5 }]}>
+                MatchDial
+              </Text>
+            </View>
+            <View style={[styles.seasonPill, { backgroundColor: c.surfaceElevated, borderColor: c.border }]}>
+              <Text style={[DS.typography.micro, { color: c.textSecondary }]}>{payload.season}</Text>
+            </View>
+          </View>
 
-        {tab === "matches" && (
-          <ScrollView
-            contentContainerStyle={styles.scroll}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadRemote} tintColor={c.brand} />}
-          >
-            <TextInput
-              placeholder={t(lang, "search_matches")}
-              placeholderTextColor={c.textSecondary}
-              value={search}
-              onChangeText={setSearch}
-              style={[styles.search, { backgroundColor: c.surface, borderColor: c.border, color: c.textPrimary }]}
-            />
-
-            {syncError && (
-              <View style={[styles.banner, { backgroundColor: c.surfaceElevated, borderColor: c.border }]}>
-                <Text style={[DS.typography.caption, { color: c.textSecondary }]}>{t(lang, "sync_error")}</Text>
+          {tab === "matches" && (
+            <ScrollView
+              contentContainerStyle={styles.scroll}
+              showsVerticalScrollIndicator={false}
+              refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadRemote} tintColor={c.brand} />}
+            >
+              <View style={[styles.searchWrap, { backgroundColor: c.surface, borderColor: c.border }]}>
+                <Text style={{ color: c.textSecondary, fontSize: 14, marginRight: 6 }}>⌕</Text>
+                <TextInput
+                  placeholder={t(lang, "search_matches")}
+                  placeholderTextColor={c.textSecondary}
+                  value={search}
+                  onChangeText={setSearch}
+                  style={[styles.searchInput, { color: c.textPrimary }]}
+                />
+                {search.length > 0 && (
+                  <Pressable onPress={() => setSearch("")} hitSlop={8}>
+                    <Text style={{ color: c.textSecondary, fontSize: 14, fontWeight: "700" }}>✕</Text>
+                  </Pressable>
+                )}
               </View>
-            )}
 
-            {heroMatch && !search && (filter === "all" || filter === "favorites") && (
-              <Pressable
-                onPress={() => setSelectedMatch(heroMatch)}
-                style={[styles.hero, { backgroundColor: DS.leagueAccent[heroMatch.league] }]}
-              >
-                <View style={styles.rowBetween}>
-                  <Text style={styles.heroMeta}>{t(lang, `league_${heroMatch.league}`)}</Text>
-                  <Text style={styles.heroPill}>{countdown(heroMatch.kickoffUTC, lang)}</Text>
+              {syncError && (
+                <View style={[styles.banner, { backgroundColor: c.surfaceElevated, borderColor: c.border }]}>
+                  <Text style={[DS.typography.caption, { color: c.textSecondary }]}>{t(lang, "sync_error")}</Text>
                 </View>
-                <View style={styles.heroTeams}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.heroCode}>{heroMatch.homeTeam.shortName}</Text>
-                    <Text style={styles.heroName} numberOfLines={1}>{heroMatch.homeTeam.name}</Text>
-                  </View>
-                  <Text style={styles.heroVs}>VS</Text>
-                  <View style={{ flex: 1, alignItems: "flex-end" }}>
-                    <Text style={styles.heroCode}>{heroMatch.awayTeam.shortName}</Text>
-                    <Text style={styles.heroName} numberOfLines={1}>{heroMatch.awayTeam.name}</Text>
-                  </View>
-                </View>
-                <View style={[styles.rowBetween, styles.heroFooter]}>
-                  <Text style={styles.heroMeta}>{formatIstanbul(heroMatch.kickoffUTC, lang)}</Text>
-                  <Text style={styles.heroPill}>{heroMatch.channel}</Text>
-                </View>
-              </Pressable>
-            )}
+              )}
 
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-              {filters.map((f) => {
-                const active = f.id === filter;
+              {heroMatch && !search && (filter === "all" || filter === "favorites") && (
+                <Pressable
+                  onPress={() => setSelectedMatch(heroMatch)}
+                  style={[
+                    styles.hero,
+                    {
+                      backgroundColor: isDark ? "#131C24" : "#121C26",
+                      borderColor: `${heroAccent}66`,
+                    },
+                  ]}
+                >
+                  <View style={[styles.heroAccentStrip, { backgroundColor: heroAccent }]} />
+
+                  <View style={styles.rowBetween}>
+                    <View style={styles.row}>
+                      <View style={[styles.dot, { backgroundColor: heroAccent }]} />
+                      <Text style={styles.heroMeta}>{t(lang, `league_${heroMatch.league}`)}</Text>
+                    </View>
+                    <View style={[styles.heroCountdownPill, { backgroundColor: `${heroAccent}30`, borderColor: `${heroAccent}66` }]}>
+                      <Text style={styles.heroCountdownText}>{countdown(heroMatch.kickoffUTC, lang)}</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.heroTeams}>
+                    <View style={styles.heroTeamCol}>
+                      <TeamBadge code={teamInitial(heroMatch.homeTeam)} accent={heroAccent} size={46} onDark />
+                      <Text style={styles.heroCode}>{heroMatch.homeTeam.shortName}</Text>
+                      <Text style={styles.heroName} numberOfLines={1}>{heroMatch.homeTeam.name}</Text>
+                    </View>
+
+                    <View style={styles.heroCenterCol}>
+                      <Text style={styles.heroTime}>{formatTimeOnly(heroMatch.kickoffUTC)}</Text>
+                      <Text style={styles.heroDate}>{formatDateOnly(heroMatch.kickoffUTC, lang)}</Text>
+                      <Text style={styles.heroVs}>VS</Text>
+                    </View>
+
+                    <View style={styles.heroTeamCol}>
+                      <TeamBadge code={teamInitial(heroMatch.awayTeam)} accent={heroAccent} size={46} onDark />
+                      <Text style={styles.heroCode}>{heroMatch.awayTeam.shortName}</Text>
+                      <Text style={styles.heroName} numberOfLines={1}>{heroMatch.awayTeam.name}</Text>
+                    </View>
+                  </View>
+
+                  <View style={[styles.rowBetween, styles.heroFooter]}>
+                    <Text style={styles.heroStadium} numberOfLines={1}>
+                      {heroMatch.stadium ?? formatIstanbul(heroMatch.kickoffUTC, lang)}
+                    </Text>
+                    <View
+                      style={[
+                        styles.heroChannelPill,
+                        {
+                          backgroundColor: heroMatch.isFreeToAir
+                            ? "rgba(41, 194, 130, 0.25)"
+                            : "rgba(255,255,255,0.14)",
+                          borderColor: heroMatch.isFreeToAir
+                            ? "rgba(61, 209, 128, 0.5)"
+                            : "rgba(255,255,255,0.22)",
+                        },
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.dotSmall,
+                          { backgroundColor: heroMatch.isFreeToAir ? "#3DD180" : "#CBD5E1" },
+                        ]}
+                      />
+                      <Text
+                        style={[
+                          styles.heroChannelText,
+                          { color: heroMatch.isFreeToAir ? "#7AF0AE" : "#FFFFFF" },
+                        ]}
+                      >
+                        {heroMatch.channel}
+                      </Text>
+                    </View>
+                  </View>
+                </Pressable>
+              )}
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+                {filters.map((f) => {
+                  const active = f.id === filter;
+                  return (
+                    <Pressable
+                      key={f.id}
+                      onPress={() => setFilter(f.id)}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: active ? c.brand : c.surface,
+                          borderColor: active ? c.brand : c.border,
+                        },
+                      ]}
+                    >
+                      <View style={styles.row}>
+                        {!active && f.color && <View style={[styles.dotSmall, { backgroundColor: f.color }]} />}
+                        <Text style={[DS.typography.callout, { color: active ? "#FFF" : c.textPrimary }]}>
+                          {f.label}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              {filteredMatches.length === 0 ? (
+                <View style={[styles.emptyBox, { backgroundColor: c.surface, borderColor: c.border }]}>
+                  <Text style={[DS.typography.body, { color: c.textSecondary, textAlign: "center" }]}>
+                    {t(lang, "empty_matches")}
+                  </Text>
+                </View>
+              ) : (
+                filteredMatches.map((m) => {
+                  const accent = DS.leagueAccent[m.league];
+                  const fav = favorites.includes(m.homeTeam.id) || favorites.includes(m.awayTeam.id);
+                  return (
+                    <Pressable
+                      key={m.id}
+                      onPress={() => setSelectedMatch(m)}
+                      style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, overflow: "hidden" }]}
+                    >
+                      <View style={[styles.cardAccentBar, { backgroundColor: accent }]} />
+
+                      <View style={styles.rowBetween}>
+                        <View style={styles.row}>
+                          <Text style={[DS.typography.micro, { color: accent, letterSpacing: 0.3 }]}>
+                            {t(lang, `league_${m.league}`)}
+                          </Text>
+                          {fav && <Text style={{ fontSize: 11, color: c.warning }}>★</Text>}
+                        </View>
+                        <Text style={[DS.typography.caption, { color: c.textSecondary, fontVariant: ["tabular-nums"] }]}>
+                          {formatIstanbul(m.kickoffUTC, lang)}
+                        </Text>
+                      </View>
+
+                      <View style={[styles.rowBetween, { marginTop: 10 }]}>
+                        <View style={[styles.row, { flex: 1, gap: 8 }]}>
+                          <View style={styles.badgePair}>
+                            <TeamBadge code={teamInitial(m.homeTeam)} accent={accent} size={30} />
+                            <View style={{ marginLeft: -6 }}>
+                              <TeamBadge code={teamInitial(m.awayTeam)} accent={accent} size={30} />
+                            </View>
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text style={[DS.typography.headline, { color: c.textPrimary }]} numberOfLines={1}>
+                              {m.homeTeam.name}
+                            </Text>
+                            <Text style={[DS.typography.callout, { color: c.textSecondary }]} numberOfLines={1}>
+                              {m.awayTeam.name}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View
+                          style={[
+                            styles.channelPill,
+                            {
+                              backgroundColor: m.isFreeToAir ? c.freeBadgeSoft : c.surfaceElevated,
+                              borderColor: m.isFreeToAir ? `${c.freeBadge}44` : c.border,
+                            },
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.dotSmall,
+                              { backgroundColor: m.isFreeToAir ? c.freeBadge : c.textSecondary },
+                            ]}
+                          />
+                          <Text style={[DS.typography.micro, { color: m.isFreeToAir ? c.freeBadge : c.textPrimary }]}>
+                            {m.channel}
+                          </Text>
+                        </View>
+                      </View>
+                    </Pressable>
+                  );
+                })
+              )}
+            </ScrollView>
+          )}
+
+          {tab === "teams" && (
+            <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+              <Text style={[DS.typography.body, { color: c.textSecondary, marginBottom: 4 }]}>
+                {t(lang, "teams_hint")} ({favorites.length} {t(lang, "selected_count")})
+              </Text>
+              {allTeams.map((team) => {
+                const selected = favorites.includes(team.id);
                 return (
                   <Pressable
-                    key={f.id}
-                    onPress={() => setFilter(f.id)}
+                    key={team.id}
+                    onPress={() => toggleFavorite(team.id)}
                     style={[
-                      styles.chip,
+                      styles.card,
+                      styles.rowBetween,
                       {
-                        backgroundColor: active ? c.brand : c.surface,
-                        borderColor: active ? c.brand : c.border,
+                        backgroundColor: c.surface,
+                        borderColor: selected ? c.brand : c.border,
                       },
                     ]}
                   >
-                    <Text style={[DS.typography.callout, { color: active ? "#FFF" : c.textPrimary }]}>{f.label}</Text>
+                    <View style={[styles.row, { gap: 10 }]}>
+                      <TeamBadge code={teamInitial(team)} accent={selected ? c.brand : c.textSecondary} size={36} />
+                      <View>
+                        <Text style={[DS.typography.headline, { color: c.textPrimary }]}>{team.name}</Text>
+                        <Text style={[DS.typography.caption, { color: c.textSecondary }]}>
+                          {team.shortName} • {team.country}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={{ fontSize: 22, color: selected ? c.warning : c.textSecondary }}>
+                      {selected ? "★" : "☆"}
+                    </Text>
                   </Pressable>
                 );
               })}
             </ScrollView>
+          )}
 
-            {filteredMatches.length === 0 ? (
-              <Text style={[DS.typography.body, { color: c.textSecondary, textAlign: "center", marginTop: 32 }]}>
-                {t(lang, "empty_matches")}
+          {tab === "settings" && (
+            <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+              <Text style={[DS.typography.headline, { color: c.textPrimary, marginBottom: 4 }]}>
+                {t(lang, "section_appearance")}
               </Text>
-            ) : (
-              filteredMatches.map((m) => {
-                const fav = favorites.includes(m.homeTeam.id) || favorites.includes(m.awayTeam.id);
-                return (
-                  <Pressable
-                    key={m.id}
-                    onPress={() => setSelectedMatch(m)}
-                    style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}
-                  >
-                    <View style={styles.rowBetween}>
-                      <View style={styles.row}>
-                        <View style={[styles.dot, { backgroundColor: DS.leagueAccent[m.league] }]} />
-                        <Text style={[DS.typography.caption, { color: c.textSecondary }]}>
-                          {t(lang, `league_${m.league}`)}
-                        </Text>
-                      </View>
-                      <Text style={[DS.typography.callout, { color: c.textPrimary }]}>
-                        {fav ? "★ " : ""}{formatIstanbul(m.kickoffUTC, lang)}
+              <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+                <Text style={[DS.typography.caption, { color: c.textSecondary, marginBottom: 8 }]}>
+                  {t(lang, "label_theme")}
+                </Text>
+                <View style={styles.segmentRow}>
+                  {(["system", "light", "dark"] as ThemeMode[]).map((m) => (
+                    <Pressable
+                      key={m}
+                      onPress={() => changeTheme(m)}
+                      style={[
+                        styles.segment,
+                        { backgroundColor: themeMode === m ? c.brand : c.surfaceElevated },
+                      ]}
+                    >
+                      <Text style={[DS.typography.callout, { color: themeMode === m ? "#FFF" : c.textPrimary }]}>
+                        {t(lang, `theme_${m}`)}
                       </Text>
-                    </View>
-                    <View style={[styles.rowBetween, { marginTop: 8 }]}>
-                      <Text style={[DS.typography.headline, { color: c.textPrimary, flex: 1 }]} numberOfLines={1}>
-                        {m.homeTeam.name} - {m.awayTeam.name}
-                      </Text>
-                      <View
-                        style={[
-                          styles.channelPill,
-                          { backgroundColor: m.isFreeToAir ? c.freeBadgeSoft : c.brandSoft },
-                        ]}
-                      >
-                        <Text style={[DS.typography.micro, { color: m.isFreeToAir ? c.freeBadge : c.brand }]}>
-                          {m.channel}
-                        </Text>
-                      </View>
-                    </View>
-                  </Pressable>
-                );
-              })
-            )}
-          </ScrollView>
-        )}
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
 
-        {tab === "teams" && (
-          <ScrollView contentContainerStyle={styles.scroll}>
-            <Text style={[DS.typography.body, { color: c.textSecondary, marginBottom: 8 }]}>
-              {t(lang, "teams_hint")} ({favorites.length} {t(lang, "selected_count")})
-            </Text>
-            {allTeams.map((team) => {
-              const selected = favorites.includes(team.id);
+              <Text style={[DS.typography.headline, { color: c.textPrimary, marginTop: 12, marginBottom: 4 }]}>
+                {t(lang, "label_language")}
+              </Text>
+              <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, gap: 6 }]}>
+                <View style={styles.langWrap}>
+                  {LANGUAGE_OPTIONS.map((opt) => (
+                    <Pressable
+                      key={opt.code}
+                      onPress={() => changeLang(opt.code)}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: lang === opt.code ? c.brand : c.surfaceElevated,
+                          borderColor: lang === opt.code ? c.brand : c.border,
+                        },
+                      ]}
+                    >
+                      <Text style={[DS.typography.caption, { color: lang === opt.code ? "#FFF" : c.textPrimary }]}>
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+
+              <Pressable
+                onPress={loadRemote}
+                style={[styles.primaryBtn, { backgroundColor: c.brand, marginTop: 12 }]}
+              >
+                <Text style={[DS.typography.headline, { color: "#FFF" }]}>{t(lang, "refresh_now")}</Text>
+              </Pressable>
+
+              <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, marginTop: 8 }]}>
+                <Text style={[DS.typography.caption, { color: c.textSecondary, lineHeight: 18 }]}>
+                  {t(lang, "widget_guide")}
+                </Text>
+              </View>
+            </ScrollView>
+          )}
+
+          <View style={[styles.tabBar, { backgroundColor: c.surface, borderTopColor: c.border }]}>
+            {(["matches", "teams", "settings"] as Tab[]).map((item) => {
+              const active = tab === item;
               return (
-                <Pressable
-                  key={team.id}
-                  onPress={() => toggleFavorite(team.id)}
-                  style={[styles.card, styles.rowBetween, { backgroundColor: c.surface, borderColor: c.border }]}
-                >
-                  <View>
-                    <Text style={[DS.typography.headline, { color: c.textPrimary }]}>{team.name}</Text>
-                    <Text style={[DS.typography.caption, { color: c.textSecondary }]}>
-                      {team.shortName} • {team.country}
+                <Pressable key={item} onPress={() => setTab(item)} style={styles.tabItem}>
+                  <View
+                    style={[
+                      styles.tabPill,
+                      { backgroundColor: active ? c.brandSoft : "transparent" },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        DS.typography.callout,
+                        { color: active ? c.brand : c.textSecondary, fontWeight: active ? "700" : "600" },
+                      ]}
+                    >
+                      {t(lang, `tab_${item}`)}
                     </Text>
                   </View>
-                  <Text style={{ fontSize: 22, color: selected ? c.warning : c.textSecondary }}>
-                    {selected ? "★" : "☆"}
-                  </Text>
                 </Pressable>
               );
             })}
-          </ScrollView>
-        )}
-
-        {tab === "settings" && (
-          <ScrollView contentContainerStyle={styles.scroll}>
-            <Text style={[DS.typography.headline, { color: c.textPrimary, marginBottom: 8 }]}>
-              {t(lang, "section_appearance")}
-            </Text>
-            <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-              <Text style={[DS.typography.caption, { color: c.textSecondary, marginBottom: 8 }]}>
-                {t(lang, "label_theme")}
-              </Text>
-              <View style={styles.segmentRow}>
-                {(["system", "light", "dark"] as ThemeMode[]).map((m) => (
-                  <Pressable
-                    key={m}
-                    onPress={() => changeTheme(m)}
-                    style={[
-                      styles.segment,
-                      { backgroundColor: themeMode === m ? c.brand : c.surfaceElevated },
-                    ]}
-                  >
-                    <Text style={[DS.typography.callout, { color: themeMode === m ? "#FFF" : c.textPrimary }]}>
-                      {t(lang, `theme_${m}`)}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-
-            <Text style={[DS.typography.headline, { color: c.textPrimary, marginTop: 12, marginBottom: 8 }]}>
-              {t(lang, "label_language")}
-            </Text>
-            <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, gap: 6 }]}>
-              <View style={styles.langWrap}>
-                {LANGUAGE_OPTIONS.map((opt) => (
-                  <Pressable
-                    key={opt.code}
-                    onPress={() => changeLang(opt.code)}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: lang === opt.code ? c.brand : c.surfaceElevated,
-                        borderColor: lang === opt.code ? c.brand : c.border,
-                      },
-                    ]}
-                  >
-                    <Text style={[DS.typography.caption, { color: lang === opt.code ? "#FFF" : c.textPrimary }]}>
-                      {opt.label}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-
-            <Pressable
-              onPress={loadRemote}
-              style={[styles.primaryBtn, { backgroundColor: c.brand, marginTop: 12 }]}
-            >
-              <Text style={[DS.typography.headline, { color: "#FFF" }]}>{t(lang, "refresh_now")}</Text>
-            </Pressable>
-
-            <Text style={[DS.typography.caption, { color: c.textSecondary, marginTop: 12 }]}>
-              {t(lang, "widget_guide")}
-            </Text>
-          </ScrollView>
-        )}
-
-        <View style={[styles.tabBar, { backgroundColor: c.surface, borderTopColor: c.border }]}>
-          {(["matches", "teams", "settings"] as Tab[]).map((item) => (
-            <Pressable key={item} onPress={() => setTab(item)} style={styles.tabItem}>
-              <Text style={[DS.typography.callout, { color: tab === item ? c.brand : c.textSecondary }]}>
-                {t(lang, `tab_${item}`)}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-
-        <Modal visible={!!selectedMatch} transparent animationType="slide" onRequestClose={() => setSelectedMatch(null)}>
-          <View style={styles.modalBackdrop}>
-            <View style={[styles.modalSheet, { backgroundColor: c.surface }]}>
-              {selectedMatch && (
-                <>
-                  <Text style={[DS.typography.title, { color: c.textPrimary }]}>
-                    {selectedMatch.homeTeam.name} - {selectedMatch.awayTeam.name}
-                  </Text>
-                  <Text style={[DS.typography.caption, { color: c.textSecondary, marginTop: 4 }]}>
-                    {t(lang, `league_${selectedMatch.league}`)} • {formatIstanbul(selectedMatch.kickoffUTC, lang)}
-                  </Text>
-                  <View style={{ marginTop: 16, gap: 6 }}>
-                    <Text style={[DS.typography.body, { color: c.textPrimary }]}>
-                      {t(lang, "channel")}: {selectedMatch.channel} ({t(lang, selectedMatch.isFreeToAir ? "free_to_air" : "subscription")})
-                    </Text>
-                    {selectedMatch.stadium && (
-                      <Text style={[DS.typography.body, { color: c.textPrimary }]}>
-                        {t(lang, "stadium")}: {selectedMatch.stadium}
-                      </Text>
-                    )}
-                  </View>
-                  <Pressable onPress={() => setSelectedMatch(null)} style={[styles.primaryBtn, { backgroundColor: c.brand, marginTop: 20 }]}>
-                    <Text style={[DS.typography.headline, { color: "#FFF" }]}>{t(lang, "close")}</Text>
-                  </Pressable>
-                </>
-              )}
-            </View>
           </View>
-        </Modal>
-      </SafeAreaView>
+
+          <Modal
+            visible={!!selectedMatch}
+            transparent
+            animationType="slide"
+            onRequestClose={() => setSelectedMatch(null)}
+          >
+            <Pressable style={styles.modalBackdrop} onPress={() => setSelectedMatch(null)}>
+              <Pressable style={[styles.modalSheet, { backgroundColor: c.surface }]} onPress={() => {}}>
+                {selectedMatch && (() => {
+                  const accent = DS.leagueAccent[selectedMatch.league];
+                  return (
+                    <>
+                      <View style={[styles.grabber, { backgroundColor: c.border }]} />
+                      <View style={[styles.rowBetween, { marginBottom: 14 }]}>
+                        <View style={styles.row}>
+                          <View style={[styles.dot, { backgroundColor: accent }]} />
+                          <Text style={[DS.typography.callout, { color: accent }]}>
+                            {t(lang, `league_${selectedMatch.league}`)}
+                          </Text>
+                        </View>
+                        <Text style={[DS.typography.caption, { color: c.textSecondary, fontVariant: ["tabular-nums"] }]}>
+                          {countdown(selectedMatch.kickoffUTC, lang)}
+                        </Text>
+                      </View>
+
+                      <View style={[styles.rowBetween, { marginBottom: 16 }]}>
+                        <View style={{ flex: 1, alignItems: "center", gap: 6 }}>
+                          <TeamBadge code={teamInitial(selectedMatch.homeTeam)} accent={accent} size={48} />
+                          <Text style={[DS.typography.headline, { color: c.textPrimary, textAlign: "center" }]} numberOfLines={2}>
+                            {selectedMatch.homeTeam.name}
+                          </Text>
+                        </View>
+                        <View style={{ alignItems: "center", paddingHorizontal: 8 }}>
+                          <Text style={[DS.typography.display, { color: c.textPrimary, fontVariant: ["tabular-nums"] }]}>
+                            {formatTimeOnly(selectedMatch.kickoffUTC)}
+                          </Text>
+                          <Text style={[DS.typography.caption, { color: c.textSecondary }]}>
+                            {formatDateOnly(selectedMatch.kickoffUTC, lang)}
+                          </Text>
+                        </View>
+                        <View style={{ flex: 1, alignItems: "center", gap: 6 }}>
+                          <TeamBadge code={teamInitial(selectedMatch.awayTeam)} accent={accent} size={48} />
+                          <Text style={[DS.typography.headline, { color: c.textPrimary, textAlign: "center" }]} numberOfLines={2}>
+                            {selectedMatch.awayTeam.name}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={[styles.infoCard, { backgroundColor: c.surfaceElevated, borderColor: c.border }]}>
+                        <View style={styles.rowBetween}>
+                          <Text style={[DS.typography.caption, { color: c.textSecondary }]}>{t(lang, "channel")}</Text>
+                          <View
+                            style={[
+                              styles.channelPill,
+                              {
+                                backgroundColor: selectedMatch.isFreeToAir ? c.freeBadgeSoft : c.surface,
+                                borderColor: selectedMatch.isFreeToAir ? `${c.freeBadge}44` : c.border,
+                              },
+                            ]}
+                          >
+                            <Text style={[DS.typography.micro, { color: selectedMatch.isFreeToAir ? c.freeBadge : c.textPrimary }]}>
+                              {selectedMatch.channel} • {t(lang, selectedMatch.isFreeToAir ? "free_to_air" : "subscription")}
+                            </Text>
+                          </View>
+                        </View>
+                        {selectedMatch.stadium && (
+                          <View style={[styles.rowBetween, { marginTop: 10 }]}>
+                            <Text style={[DS.typography.caption, { color: c.textSecondary }]}>{t(lang, "stadium")}</Text>
+                            <Text style={[DS.typography.callout, { color: c.textPrimary, flexShrink: 1, textAlign: "right" }]}>
+                              {selectedMatch.stadium}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+
+                      <Pressable
+                        onPress={() => setSelectedMatch(null)}
+                        style={[styles.primaryBtn, { backgroundColor: c.brand, marginTop: 18 }]}
+                      >
+                        <Text style={[DS.typography.headline, { color: "#FFF" }]}>{t(lang, "close")}</Text>
+                      </Pressable>
+                    </>
+                  );
+                })()}
+              </Pressable>
+            </Pressable>
+          </Modal>
+        </SafeAreaView>
       </SafeAreaProvider>
     </View>
   );
@@ -519,18 +786,29 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "baseline",
+    alignItems: "center",
     paddingHorizontal: DS.spacing.md,
-    paddingVertical: DS.spacing.xs,
+    paddingTop: DS.spacing.xs,
+    paddingBottom: DS.spacing.xs,
   },
-  scroll: { padding: DS.spacing.md, gap: DS.spacing.sm, paddingBottom: 32 },
-  search: {
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  liveDot: { width: 10, height: 10, borderRadius: 5 },
+  seasonPill: {
+    borderWidth: 1,
+    borderRadius: DS.radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  scroll: { padding: DS.spacing.md, gap: DS.spacing.sm, paddingBottom: 28 },
+  searchWrap: {
+    flexDirection: "row",
+    alignItems: "center",
     borderWidth: 1,
     borderRadius: DS.radius.md,
     paddingHorizontal: DS.spacing.sm,
-    paddingVertical: 10,
-    fontSize: 15,
+    paddingVertical: 9,
   },
+  searchInput: { flex: 1, fontSize: 15, paddingVertical: 0 },
   banner: {
     borderWidth: 1,
     borderRadius: DS.radius.md,
@@ -538,25 +816,55 @@ const styles = StyleSheet.create({
   },
   hero: {
     borderRadius: DS.radius.xl,
+    borderWidth: 1,
     padding: DS.spacing.lg,
-    gap: DS.spacing.sm,
+    gap: DS.spacing.md,
+    overflow: "hidden",
   },
-  heroMeta: { color: "rgba(255,255,255,0.92)", fontSize: 12, fontWeight: "600" },
-  heroPill: {
-    color: "#FFF",
+  heroAccentStrip: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3,
+  },
+  heroMeta: { color: "rgba(255,255,255,0.88)", fontSize: 12, fontWeight: "700" },
+  heroCountdownPill: {
+    borderWidth: 1,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: DS.radius.pill,
+  },
+  heroCountdownText: {
+    color: "#FFFFFF",
     fontSize: 11,
-    fontWeight: "700",
-    backgroundColor: "rgba(255,255,255,0.22)",
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+  },
+  heroTeams: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  heroTeamCol: { flex: 1, alignItems: "center", gap: 4 },
+  heroCenterCol: { alignItems: "center", paddingHorizontal: 8, gap: 1 },
+  heroCode: { color: "#FFFFFF", fontSize: 20, fontWeight: "800", letterSpacing: 0.3 },
+  heroName: { color: "rgba(255,255,255,0.68)", fontSize: 11, fontWeight: "500" },
+  heroTime: { color: "#FFFFFF", fontSize: 24, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  heroDate: { color: "rgba(255,255,255,0.75)", fontSize: 11, fontWeight: "600" },
+  heroVs: { color: "rgba(255,255,255,0.40)", fontSize: 10, fontWeight: "800", marginTop: 2 },
+  heroFooter: {
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255,255,255,0.12)",
+    paddingTop: DS.spacing.xs,
+  },
+  heroStadium: { color: "rgba(255,255,255,0.65)", fontSize: 11, fontWeight: "500", flex: 1 },
+  heroChannelPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    borderWidth: 1,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: DS.radius.pill,
-    overflow: "hidden",
   },
-  heroTeams: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  heroCode: { color: "#FFF", fontSize: 28, fontWeight: "800" },
-  heroName: { color: "rgba(255,255,255,0.88)", fontSize: 13 },
-  heroVs: { color: "rgba(255,255,255,0.7)", fontWeight: "700", marginHorizontal: 8 },
-  heroFooter: { borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.22)", paddingTop: DS.spacing.xs },
+  heroChannelText: { fontSize: 11, fontWeight: "800" },
   chipRow: { gap: DS.spacing.xs, paddingVertical: 4 },
   chip: {
     borderWidth: 1,
@@ -564,25 +872,63 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 7,
   },
+  emptyBox: {
+    borderWidth: 1,
+    borderRadius: DS.radius.lg,
+    padding: DS.spacing.xl,
+    marginTop: 12,
+  },
   card: {
     borderWidth: 1,
     borderRadius: DS.radius.lg,
-    padding: DS.spacing.sm + 2,
+    paddingVertical: DS.spacing.sm + 2,
+    paddingHorizontal: DS.spacing.sm + 4,
   },
+  cardAccentBar: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 3.5,
+  },
+  badgePair: { flexDirection: "row", alignItems: "center" },
   row: { flexDirection: "row", alignItems: "center", gap: 6 },
   rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  channelPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: DS.radius.pill },
+  dotSmall: { width: 6, height: 6, borderRadius: 3 },
+  channelPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    borderWidth: 1,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: DS.radius.pill,
+  },
   segmentRow: { flexDirection: "row", gap: 8 },
   segment: { flex: 1, paddingVertical: 8, borderRadius: DS.radius.md, alignItems: "center" },
   langWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  primaryBtn: { paddingVertical: 13, borderRadius: DS.radius.lg, alignItems: "center" },
-  tabBar: { flexDirection: "row", borderTopWidth: 1, paddingVertical: 12 },
+  primaryBtn: { paddingVertical: 14, borderRadius: DS.radius.lg, alignItems: "center" },
+  tabBar: { flexDirection: "row", borderTopWidth: 1, paddingVertical: 8, paddingHorizontal: 12 },
   tabItem: { flex: 1, alignItems: "center" },
-  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
+  tabPill: { paddingHorizontal: 16, paddingVertical: 7, borderRadius: DS.radius.pill },
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.52)", justifyContent: "flex-end" },
   modalSheet: {
     padding: DS.spacing.xl,
+    paddingTop: DS.spacing.sm,
     borderTopLeftRadius: DS.radius.xl,
     borderTopRightRadius: DS.radius.xl,
+  },
+  grabber: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: "center",
+    marginBottom: 14,
+  },
+  infoCard: {
+    borderWidth: 1,
+    borderRadius: DS.radius.md,
+    padding: DS.spacing.sm + 2,
   },
 });

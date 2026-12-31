@@ -1,0 +1,22 @@
+{
+  "_comment": "Belirli maçlara veya liglere özel Türkiye TV kanalı atamak için kullanın. Öncelik sırası: matchId > home-away > away-home (ters eşleşme) > otomatik Türkiye yayıncı kuralları.",
+  "byMatchId": {},
+  "byTeamPair": {
+    "galatasaray-fenerbahce": { "channel": "beIN Sports 1", "isFreeToAir": false },
+    "fenerbahce-galatasaray": { "channel": "beIN Sports 1", "isFreeToAir": false },
+    "besiktas-galatasaray": { "channel": "beIN Sports 1", "isFreeToAir": false },
+    "galatasaray-besiktas": { "channel": "beIN Sports 1", "isFreeToAir": false },
+    "fenerbahce-besiktas": { "channel": "beIN Sports 1", "isFreeToAir": false },
+    "besiktas-fenerbahce": { "channel": "beIN Sports 1", "isFreeToAir": false }
+  },
+  "leagueDefaults": {
+    "super_lig": { "channel": "beIN Sports 1", "isFreeToAir": false },
+    "champions_league_tr": { "channel": "TRT 1", "isFreeToAir": true },
+    "champions_league": { "channel": "tabii spor", "isFreeToAir": false },
+    "europa_league_tr": { "channel": "TRT 1", "isFreeToAir": true },
+    "europa_league": { "channel": "tabii spor", "isFreeToAir": false },
+    "conference_league_tr": { "channel": "TRT 1 / tabii spor", "isFreeToAir": true },
+    "conference_league": { "channel": "tabii spor", "isFreeToAir": false },
+    "turkish_cup": { "channel": "ATV / A Spor", "isFreeToAir": true }
+  }
+}

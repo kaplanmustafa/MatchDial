@@ -29,6 +29,38 @@ struct WidgetMatch: Codable, Identifiable {
         iso.formatOptions = [.withInternetDateTime]
         return iso.date(from: kickoffUTC)
     }
+
+    var displayHome: String {
+        homeShort.isEmpty ? (homeName ?? "?") : homeShort
+    }
+
+    var displayAway: String {
+        awayShort.isEmpty ? (awayName ?? "?") : awayShort
+    }
+
+    var leagueColor: Color {
+        switch league {
+        case "champions_league":
+            return Color(red: 0.23, green: 0.45, blue: 0.96)
+        case "europa_league":
+            return Color(red: 0.96, green: 0.50, blue: 0.14)
+        case "conference_league":
+            return Color(red: 0.12, green: 0.75, blue: 0.47)
+        case "turkish_cup":
+            return Color(red: 0.85, green: 0.27, blue: 0.43)
+        default:
+            return Color(red: 0.16, green: 0.78, blue: 0.52)
+        }
+    }
+
+    var dateParts: (date: String, time: String) {
+        let components = kickoffText.split(separator: " ")
+        if components.count >= 3, let time = components.last {
+            let dateStr = components.dropLast().joined(separator: " ")
+            return (dateStr, String(time))
+        }
+        return (kickoffText, "")
+    }
 }
 
 struct WidgetSharedPayload: Codable {
@@ -123,6 +155,76 @@ struct MatchDialWidgetBundle: WidgetBundle {
     }
 }
 
+private struct TeamBadge: View {
+    let code: String
+    let accent: Color
+    let size: CGFloat
+
+    var body: some View {
+        Text(code.prefix(3))
+            .font(.system(size: size * 0.34, weight: .heavy, design: .rounded))
+            .foregroundStyle(.white)
+            .minimumScaleFactor(0.65)
+            .lineLimit(1)
+            .frame(width: size, height: size)
+            .background(
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [accent.opacity(0.45), .white.opacity(0.10)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+            )
+            .overlay(
+                Circle()
+                    .stroke(.white.opacity(0.22), lineWidth: 1)
+            )
+    }
+}
+
+private struct ChannelBadge: View {
+    let channel: String
+    let isFree: Bool
+    let compact: Bool
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: isFree ? "dot.radiowaves.left.and.right" : "tv.fill")
+                .font(.system(size: compact ? 8 : 9, weight: .bold))
+            Text(channel)
+                .font(.system(size: compact ? 10 : 11, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, compact ? 7 : 9)
+        .padding(.vertical, compact ? 3 : 4)
+        .foregroundStyle(isFree ? Color(red: 0.45, green: 0.98, blue: 0.72) : .white)
+        .background(
+            Capsule()
+                .fill(isFree ? Color(red: 0.10, green: 0.65, blue: 0.42).opacity(0.32) : .white.opacity(0.14))
+        )
+        .overlay(
+            Capsule()
+                .stroke(isFree ? Color(red: 0.35, green: 0.95, blue: 0.68).opacity(0.45) : .white.opacity(0.22), lineWidth: 0.8)
+        )
+    }
+}
+
+private func countdownBadge(for match: WidgetMatch, now: Date) -> String? {
+    guard let kickoff = match.kickoffDate else { return nil }
+    let diff = Int(kickoff.timeIntervalSince(now))
+    if diff <= -6300 { return nil }
+    if diff <= 0 { return "CANLI" }
+    let days = diff / 86400
+    let hours = (diff % 86400) / 3600
+    let mins = max(1, (diff % 3600) / 60)
+    if days > 0 { return "\(days)g \(hours)s" }
+    if hours > 0 { return "\(hours)s \(mins)d" }
+    return "\(mins)d"
+}
+
 struct NextMatchWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: NextMatchEntry
@@ -141,37 +243,54 @@ struct NextMatchWidgetView: View {
     }
 
     private var smallView: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 6) {
             if let first = entry.matches.first {
                 HStack(spacing: 4) {
+                    Circle()
+                        .fill(first.leagueColor)
+                        .frame(width: 6, height: 6)
                     Text(first.leagueName)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white.opacity(0.9))
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.82))
                         .lineLimit(1)
                     Spacer(minLength: 2)
                     if first.isFavorite == true {
                         Image(systemName: "star.fill")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.yellow)
+                            .font(.system(size: 9))
+                            .foregroundStyle(Color(red: 1.0, green: 0.82, blue: 0.25))
                     }
                 }
-                Spacer()
-                Text("\(first.homeShort) - \(first.awayShort)")
-                    .font(.title3.weight(.heavy))
-                    .foregroundStyle(.white)
-                    .minimumScaleFactor(0.75)
-                    .lineLimit(1)
-                Text(first.kickoffText)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .lineLimit(1)
-                Text(first.channel)
-                    .font(.caption2.weight(.bold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(.white.opacity(0.24), in: Capsule())
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+
+                HStack(spacing: 6) {
+                    TeamBadge(code: first.displayHome, accent: first.leagueColor, size: 32)
+                    Text("VS")
+                        .font(.system(size: 9, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.45))
+                    TeamBadge(code: first.displayAway, accent: first.leagueColor, size: 32)
+                    Spacer(minLength: 0)
+                }
+
+                let parts = first.dateParts
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    if !parts.time.isEmpty {
+                        Text(parts.time)
+                            .font(.system(size: 16, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                    }
+                    Text(parts.date)
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .lineLimit(1)
+                }
+
+                ChannelBadge(
+                    channel: first.channel,
+                    isFree: first.isFreeToAir == true,
+                    compact: true
+                )
             } else {
                 Text("MatchDial")
                     .font(.headline.weight(.bold))
@@ -182,57 +301,120 @@ struct NextMatchWidgetView: View {
     }
 
     private var mediumView: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             if let first = entry.matches.first {
-                HStack(alignment: .center, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 4) {
-                            if first.isFavorite == true {
-                                Image(systemName: "star.fill")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(.yellow)
-                            }
-                            Text(first.leagueName)
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(.white.opacity(0.9))
-                                .lineLimit(1)
-                        }
-                        Text("\(first.homeShort) - \(first.awayShort)")
-                            .font(.title3.weight(.heavy))
-                            .foregroundStyle(.white)
-                        Text(first.kickoffText)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.92))
+                // Header Row
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(first.leagueColor)
+                        .frame(width: 7, height: 7)
+                    Text(first.leagueName)
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(1)
+                    if first.isFavorite == true {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 9))
+                            .foregroundStyle(Color(red: 1.0, green: 0.82, blue: 0.25))
                     }
                     Spacer()
-                    Text(first.channel)
-                        .font(.caption2.weight(.bold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(.white.opacity(0.24), in: Capsule())
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
+                    if let cd = countdownBadge(for: first, now: entry.date) {
+                        Text(cd)
+                            .font(.system(size: 10, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(cd == "CANLI" ? Color(red: 1.0, green: 0.38, blue: 0.42) : first.leagueColor)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(.white.opacity(0.10), in: Capsule())
+                    }
+                    ChannelBadge(
+                        channel: first.channel,
+                        isFree: first.isFreeToAir == true,
+                        compact: false
+                    )
+                }
+
+                // Featured Match Scoreboard
+                let parts = first.dateParts
+                HStack(spacing: 10) {
+                    HStack(spacing: 8) {
+                        TeamBadge(code: first.displayHome, accent: first.leagueColor, size: 38)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(first.displayHome)
+                                .font(.system(size: 17, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
+                            if let homeName = first.homeName {
+                                Text(homeName)
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.60))
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    VStack(spacing: 1) {
+                        if !parts.time.isEmpty {
+                            Text(parts.time)
+                                .font(.system(size: 17, weight: .heavy, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.white)
+                        }
+                        Text(parts.date)
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.68))
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 6)
+
+                    HStack(spacing: 8) {
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(first.displayAway)
+                                .font(.system(size: 17, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
+                            if let awayName = first.awayName {
+                                Text(awayName)
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.60))
+                                    .lineLimit(1)
+                            }
+                        }
+                        TeamBadge(code: first.displayAway, accent: first.leagueColor, size: 38)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
 
                 let upcoming = Array(entry.matches.dropFirst().prefix(2))
                 if !upcoming.isEmpty {
-                    Divider()
-                        .overlay(.white.opacity(0.25))
-                    VStack(spacing: 4) {
+                    Rectangle()
+                        .fill(.white.opacity(0.12))
+                        .frame(height: 1)
+
+                    VStack(spacing: 5) {
                         ForEach(upcoming) { match in
-                            HStack(spacing: 6) {
-                                Text("\(match.homeShort) - \(match.awayShort)")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(.white)
-                                Text(match.kickoffText)
-                                    .font(.caption2)
-                                    .foregroundStyle(.white.opacity(0.82))
-                                    .lineLimit(1)
-                                Spacer()
-                                Text(match.channel)
-                                    .font(.caption2.weight(.semibold))
+                            HStack(spacing: 7) {
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(match.leagueColor)
+                                    .frame(width: 3, height: 14)
+                                Text("\(match.displayHome) – \(match.displayAway)")
+                                    .font(.system(size: 12, weight: .bold, design: .rounded))
                                     .foregroundStyle(.white.opacity(0.95))
                                     .lineLimit(1)
+                                Text(match.kickoffText)
+                                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.white.opacity(0.62))
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
+                                HStack(spacing: 3) {
+                                    Circle()
+                                        .fill(match.isFreeToAir == true ? Color(red: 0.35, green: 0.95, blue: 0.68) : .white.opacity(0.45))
+                                        .frame(width: 5, height: 5)
+                                    Text(match.channel)
+                                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                                        .foregroundStyle(match.isFreeToAir == true ? Color(red: 0.55, green: 0.98, blue: 0.78) : .white.opacity(0.88))
+                                        .lineLimit(1)
+                                }
                             }
                         }
                     }
@@ -245,15 +427,20 @@ struct NextMatchWidgetView: View {
     private var rectangularView: some View {
         VStack(alignment: .leading, spacing: 2) {
             if let first = entry.matches.first {
-                Text(first.leagueName)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Text("\(first.homeShort) - \(first.awayShort)")
-                    .font(.headline.weight(.bold))
+                HStack(spacing: 4) {
+                    Image(systemName: "sportscourt.fill")
+                        .font(.system(size: 9))
+                    Text(first.leagueName)
+                        .font(.caption2.weight(.bold))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(.secondary)
+                Text("\(first.displayHome) – \(first.displayAway)")
+                    .font(.headline.weight(.heavy))
                     .lineLimit(1)
                 Text("\(first.kickoffText) • \(first.channel)")
-                    .font(.caption2)
+                    .font(.caption2.weight(.medium))
+                    .monospacedDigit()
                     .lineLimit(1)
             }
         }
@@ -262,7 +449,7 @@ struct NextMatchWidgetView: View {
 
     private var inlineView: some View {
         if let first = entry.matches.first {
-            Text("\(first.homeShort)-\(first.awayShort) • \(first.channel)")
+            Text("\(first.displayHome)-\(first.displayAway) • \(first.channel)")
         } else {
             Text("MatchDial")
         }
@@ -274,13 +461,31 @@ struct NextMatchWidget: Widget {
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: NextMatchProvider()) { entry in
+            let accent = entry.matches.first?.leagueColor ?? Color(red: 0.16, green: 0.78, blue: 0.52)
             NextMatchWidgetView(entry: entry)
                 .containerBackground(for: .widget) {
-                    LinearGradient(
-                        colors: [Color(red: 0.05, green: 0.52, blue: 0.34), Color(red: 0.04, green: 0.35, blue: 0.24)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
+                    ZStack {
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.05, green: 0.08, blue: 0.11),
+                                Color(red: 0.09, green: 0.13, blue: 0.17),
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        RadialGradient(
+                            colors: [accent.opacity(0.32), .clear],
+                            center: .topLeading,
+                            startRadius: 10,
+                            endRadius: 210
+                        )
+                        RadialGradient(
+                            colors: [accent.opacity(0.14), .clear],
+                            center: .bottomTrailing,
+                            startRadius: 10,
+                            endRadius: 160
+                        )
+                    }
                 }
         }
         .configurationDisplayName("MatchDial")
