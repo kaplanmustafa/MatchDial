@@ -990,9 +990,9 @@ struct NextMatchWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: SelectTeamIntent.self, provider: NextMatchProvider()) { entry in
             NextMatchWidgetView(entry: entry)
-                .contentMarginsDisabled()
         }
         .configurationDisplayName("MatchDial")
+        .contentMarginsDisabled()
         .description("Seçtiğin takımın sonraki maçını, son form durumunu, fikstürünü ve yayın kanalını gösterir.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .accessoryRectangular, .accessoryInline])
     }
