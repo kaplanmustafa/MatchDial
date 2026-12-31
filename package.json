@@ -10,18 +10,22 @@
     "typecheck": "tsc --noEmit",
     "validate:data": "python3 -c \"import json; d=json.load(open('data/matches.json')); assert 'matches' in d and len(d['matches']) > 0; print('OK', len(d['matches']), 'matches')\"",
     "validate:scripts": "python3 -m py_compile scripts/update_matches.py",
-    "check": "npm run typecheck && npm run validate:data && npm run validate:scripts && npm run test:fixtures",
-    "test:fixtures": "node --experimental-strip-types --test tests/fixtures.test.mjs"
+    "check": "npm run typecheck && npm run validate:data && npm run validate:scripts && npm run test:fixtures && npm run test:design",
+    "test:fixtures": "node --experimental-strip-types --test tests/fixtures.test.mjs",
+    "test:design": "node --experimental-strip-types --test tests/design-system.test.mjs"
   },
   "dependencies": {
     "@bacons/apple-targets": "^5.0.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~54.0.0",
+    "expo-blur": "~15.0.8",
+    "expo-glass-effect": "~0.1.10",
     "expo-localization": "~17.0.9",
     "expo-status-bar": "~3.0.9",
     "react": "19.1.0",
     "react-native": "0.81.5",
-    "react-native-safe-area-context": "~5.6.0"
+    "react-native-safe-area-context": "~5.6.0",
+    "react-native-svg": "15.12.1"
   },
   "devDependencies": {
     "@types/react": "~19.1.10",
