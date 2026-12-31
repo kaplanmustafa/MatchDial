@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-31T05:36:14Z",
+  "updatedAt": "2026-12-31T07:43:55Z",
   "season": "2026-2027",
   "sourceNote": "TheSportsDB açık fikstür + Türkiye yayıncı kuralları",
   "matches": [
@@ -46,8 +46,8 @@
       "kickoffUTC": "2027-01-19T17:45:00Z",
       "stadium": "Aspmyra Stadion",
       "status": "scheduled",
-      "channel": "TRT 1 / tabii spor",
-      "isFreeToAir": true
+      "channel": "tabii spor",
+      "isFreeToAir": false
     },
     {
       "id": "tsdb-2594852",
@@ -69,7 +69,7 @@
       "kickoffUTC": "2027-01-21T17:45:00Z",
       "stadium": "Åråsen Stadion",
       "status": "scheduled",
-      "channel": "TRT 1 / tabii spor",
+      "channel": "tabii spor",
       "isFreeToAir": false
     }
   ]
