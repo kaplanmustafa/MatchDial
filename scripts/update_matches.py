@@ -3,12 +3,13 @@
 
 Harici paket gerektirmez (sadece Python standart kütüphanesi).
 Veri önceliği (tümü ücretsiz):
-1. API_FOOTBALL_KEY varsa -> API-Football (Süper Lig + UCL + UEL + UECL)
-2. FOOTBALL_DATA_API_KEY varsa -> football-data.org (Şampiyonlar Ligi)
-3. Hiç anahtar yoksa -> TheSportsDB ücretsiz açık uç noktası (Süper Lig + Avrupa)
+1. API_FOOTBALL_KEY varsa -> API-Football (ücretsiz planda 2026-2027 kısıtlıysa otomatik atlanır)
+2. ESPN açık fikstür JSON API -> Süper Lig + UCL + UEL + UECL (anahtar gerekmez, güncel 2026-2027)
+3. FOOTBALL_DATA_API_KEY varsa -> football-data.org (Şampiyonlar Ligi)
+4. Hiçbiri veri döndürmezse -> TheSportsDB ücretsiz açık uç noktası (yedek)
 
 Opsiyonel data/channel_overrides.json dosyasıyla belirli maçlara özel
-Türkiye TV kanalı atanabilir (ör. {"gs-fb": {"channel": "beIN Sports 1", "isFreeToAir": false}}).
+Türkiye TV kanalı atanabilir.
 """
 
 import json
@@ -46,6 +47,13 @@ API_FOOTBALL_LEAGUES = {
     "conference_league": 848,
 }
 
+ESPN_LEAGUES = {
+    "super_lig": "tur.1",
+    "champions_league": "uefa.champions",
+    "europa_league": "uefa.europa",
+    "conference_league": "uefa.europa.conf",
+}
+
 TURKISH_TEAMS_KEYWORDS = (
     "galatasaray", "fenerbahçe", "fenerbahce", "beşiktaş", "besiktas",
     "trabzonspor", "başakşehir", "basaksehir", "samsunspor", "eyüpspor",
@@ -53,6 +61,8 @@ TURKISH_TEAMS_KEYWORDS = (
     "konyaspor", "rizespor", "alanyaspor", "gaziantep", "kocaelispor",
     "gençlerbirliği", "genclerbirligi", "amed", "erzurumspor", "çorum", "corum",
 )
+
+USER_AGENT = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
 
 
 def slugify(name: str) -> str:
@@ -162,9 +172,114 @@ def filter_and_dedupe(matches: list[dict]) -> list[dict]:
 
 
 def http_get_json(url: str, headers: dict | None = None) -> dict:
-    req = urllib.request.Request(url, headers=headers or {"Accept": "application/json", "User-Agent": "MatchDial/1.0"})
-    with urllib.request.urlopen(req, timeout=20) as resp:
+    hdrs = {"Accept": "application/json", "User-Agent": USER_AGENT}
+    if headers:
+        hdrs.update(headers)
+    req = urllib.request.Request(url, headers=hdrs)
+    with urllib.request.urlopen(req, timeout=15) as resp:
         return json.loads(resp.read().decode("utf-8"))
+
+
+def _parse_espn_events(payload: dict, league_key: str, overrides: dict) -> list[dict]:
+    results = []
+    for ev in payload.get("events") or []:
+        comps = ev.get("competitions") or []
+        if not comps:
+            continue
+        comp = comps[0]
+        competitors = comp.get("competitors") or []
+        home = next((c for c in competitors if c.get("homeAway") == "home"), None)
+        away = next((c for c in competitors if c.get("homeAway") == "away"), None)
+        if not (home and away):
+            continue
+
+        h_team = home.get("team") or {}
+        a_team = away.get("team") or {}
+        home_name = (h_team.get("shortDisplayName") or h_team.get("displayName") or "").strip()
+        away_name = (a_team.get("shortDisplayName") or a_team.get("displayName") or "").strip()
+        kickoff = (ev.get("date") or "").strip()
+        if not (home_name and away_name and kickoff):
+            continue
+        if kickoff.endswith("Z") and len(kickoff) == 17:
+            kickoff = kickoff[:-1] + ":00Z"
+
+        item = {
+            "id": f"espn-{ev.get('id')}",
+            "sport": "football",
+            "league": league_key,
+            "matchday": None,
+            "homeTeam": {
+                "id": slugify(home_name),
+                "name": home_name,
+                "shortName": short_code(home_name, h_team.get("abbreviation")),
+                "country": "TR" if is_turkish_team(h_team.get("displayName") or home_name) else "EU",
+            },
+            "awayTeam": {
+                "id": slugify(away_name),
+                "name": away_name,
+                "shortName": short_code(away_name, a_team.get("abbreviation")),
+                "country": "TR" if is_turkish_team(a_team.get("displayName") or away_name) else "EU",
+            },
+            "kickoffUTC": kickoff,
+            "stadium": (comp.get("venue") or {}).get("fullName"),
+            "status": "scheduled",
+        }
+        results.append(apply_channel(item, overrides))
+    return results
+
+
+def fetch_espn_fixtures(overrides: dict) -> list[dict]:
+    matches: list[dict] = []
+    now = datetime.now(timezone.utc)
+    today_iso = now.strftime("%Y-%m-%d")
+
+    for league_key, slug in ESPN_LEAGUES.items():
+        dates_to_check: list[str] = []
+        base_url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
+        if league_key == "super_lig":
+            try:
+                base_payload = http_get_json(base_url)
+                cal = (base_payload.get("leagues") or [{}])[0].get("calendar") or []
+                upcoming_dates = [
+                    c[:10].replace("-", "")
+                    for c in cal
+                    if isinstance(c, str) and c[:10] >= today_iso
+                ]
+                dates_to_check = upcoming_dates[:8]
+            except urllib.error.URLError as exc:
+                print(f"ESPN takvim hatası ({league_key}): {exc}", file=sys.stderr)
+            if not dates_to_check:
+                dates_to_check = [(now + timedelta(days=d)).strftime("%Y%m%d") for d in range(0, 26)]
+        elif league_key == "champions_league":
+            dates_to_check = [
+                (now + timedelta(days=d)).strftime("%Y%m%d")
+                for d in range(0, 36)
+                if (now + timedelta(days=d)).weekday() in (1, 2)  # Salı, Çarşamba
+            ]
+        else:
+            dates_to_check = [
+                (now + timedelta(days=d)).strftime("%Y%m%d")
+                for d in range(0, 36)
+                if (now + timedelta(days=d)).weekday() == 3  # Perşembe
+            ]
+
+        league_matches: list[dict] = []
+        for ds in dates_to_check:
+            try:
+                payload = http_get_json(f"{base_url}?dates={ds}")
+                league_matches.extend(_parse_espn_events(payload, league_key, overrides))
+            except urllib.error.URLError as exc:
+                print(f"ESPN hatası ({league_key}/{ds}): {exc}", file=sys.stderr)
+
+        # Avrupa liglerinde Türk takımları öncelikli, toplamda dengeli limit
+        if league_key != "super_lig" and len(league_matches) > 16:
+            tr_games = [m for m in league_matches if _has_turkish_team(m)]
+            eu_games = [m for m in league_matches if not _has_turkish_team(m)]
+            league_matches = tr_games + eu_games[: max(0, 16 - len(tr_games))]
+
+        print(f"ESPN ({league_key}): {len(league_matches)} maç alındı.")
+        matches.extend(league_matches)
+    return matches
 
 
 def fetch_thesportsdb(overrides: dict) -> list[dict]:
@@ -326,7 +441,14 @@ def main() -> int:
 
     if api_fb_key:
         matches = fetch_api_football(api_fb_key, overrides)
-        source_note = "API-Football (gerçek fikstür) + Türkiye yayıncı kuralları"
+        if matches:
+            source_note = "API-Football (gerçek fikstür) + Türkiye yayıncı kuralları"
+
+    if not matches:
+        espn = fetch_espn_fixtures(overrides)
+        if espn:
+            matches = espn
+            source_note = "ESPN açık fikstür (2026-2027) + Türkiye yayıncı kuralları"
 
     if not matches:
         tsdb = fetch_thesportsdb(overrides)
