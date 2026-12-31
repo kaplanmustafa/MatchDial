@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-31T14:07:18Z",
+  "updatedAt": "2026-12-31T21:03:52Z",
   "season": "2026-2027",
   "sourceNote": "TheSportsDB açık fikstür + Türkiye yayıncı kuralları + özel kupa maçları",
   "matches": [
@@ -148,5 +148,6 @@
       "statusLabel": "Planlı"
     }
   ],
-  "recentResults": {}
+  "recentResults": {},
+  "standings": {}
 }
