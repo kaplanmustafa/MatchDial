@@ -98,6 +98,18 @@ def load_overrides() -> dict:
         return {}
 
 
+
+def load_existing_data() -> dict:
+    if not DATA_PATH.exists():
+        return {}
+    try:
+        data = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception as exc:
+        print(f"Mevcut matches.json okunamadı: {exc}", file=sys.stderr)
+        return {}
+
+
 def load_manual_matches(overrides: dict) -> list[dict]:
     if not MANUAL_MATCHES_PATH.exists():
         return []
@@ -675,12 +687,33 @@ def main() -> int:
         print("Hiçbir kaynaktan yeni maç alınamadı; mevcut data/matches.json korundu.")
         return 0
 
+    existing_data = load_existing_data()
+    existing_matches = existing_data.get("matches") if isinstance(existing_data.get("matches"), list) else []
+    existing_recent = existing_data.get("recentResults") if isinstance(existing_data.get("recentResults"), dict) else {}
+    existing_standings = existing_data.get("standings") if isinstance(existing_data.get("standings"), dict) else {}
+
     matches = filter_and_dedupe(matches)
     if not matches:
         print("Filtreleme sonrası güncel maç kalmadı; mevcut data/matches.json korundu.")
         return 0
+
+    # Geçici ESPN kesintisinde geniş fikstürün birkaç yedek maçla ezilmesini engelle
+    if len(existing_matches) >= 30 and len(matches) < 20:
+        print(f"Uyarı: Yeni fikstür çok küçük ({len(matches)} maç); mevcut {len(existing_matches)} maç korundu.")
+        merged = existing_matches + (manual if manual else [])
+        matches = filter_and_dedupe(merged) or existing_matches
+        source_note = existing_data.get("sourceNote") or source_note
+
     recent_results = fetch_espn_recent_results(overrides)
+    if not recent_results and existing_recent:
+        print(f"Uyarı: Yeni son 5 maç formu alınamadı; mevcut {len(existing_recent)} takım verisi korundu.")
+        recent_results = existing_recent
+
     standings = fetch_espn_standings()
+    if not standings and existing_standings:
+        print(f"Uyarı: Yeni puan durumu alınamadı; mevcut {len(existing_standings)} takım verisi korundu.")
+        standings = existing_standings
+
     updated = {
         "updatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "season": "2026-2027",
