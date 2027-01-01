@@ -1,4 +1,4 @@
-name: Check Code & Trigger Expo EAS
+name: Check Code & Wait for Expo EAS
 
 on:
   workflow_dispatch:
@@ -35,6 +35,7 @@ jobs:
     needs: [check]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,4 +55,5 @@ jobs:
           fi
           npm install --no-audit --no-fund
           eas init --account carcrumbs-team --non-interactive
-          eas workflow:run .eas/workflows/release-ios.yml --non-interactive
+          eas workflow:runs --limit=3 --json
+          eas workflow:run .eas/workflows/release-ios.yml --non-interactive --wait
