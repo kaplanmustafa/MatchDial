@@ -1,7 +1,7 @@
 {
-  "updatedAt": "2027-01-02T01:44:52Z",
+  "updatedAt": "2027-01-02T10:19:33Z",
   "season": "2026-2027",
-  "sourceNote": "TheSportsDB açık fikstür + Türkiye yayıncı kuralları + özel kupa maçları",
+  "sourceNote": "TFF ve UEFA resmi fikstürleri (2027-01-02) + önceki geçerli kayıtlar",
   "matches": [
     {
       "id": "super-cup-2026-sf1-gal-kon",
@@ -76,7 +76,7 @@
       "statusLabel": "Planlı"
     },
     {
-      "id": "tsdb-2527873",
+      "id": "official-super_lig-17-gaziantep-galatasaray",
       "sport": "football",
       "league": "super_lig",
       "matchday": "Hafta 17",
@@ -93,43 +93,739 @@
         "country": "TR"
       },
       "kickoffUTC": "2027-01-15T17:00:00Z",
-      "stadium": "Gaziantep Stadyumu",
       "status": "scheduled",
+      "stadium": null,
       "channel": "beIN Sports 1",
       "isFreeToAir": false,
       "statusLabel": "Planlı"
     },
     {
-      "id": "tsdb-2594601",
+      "id": "official-super_lig-17-corum-fk-konyaspor",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 17",
+      "homeTeam": {
+        "id": "corum-fk",
+        "name": "Çorum FK",
+        "shortName": "ÇF",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "konyaspor",
+        "name": "Konyaspor",
+        "shortName": "KON",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-16T13:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-17-fenerbahce-amedspor",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 17",
+      "homeTeam": {
+        "id": "fenerbahce",
+        "name": "Fenerbahçe",
+        "shortName": "FEN",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "amedspor",
+        "name": "Amedspor",
+        "shortName": "AME",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-16T16:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-17-rizespor-genclerbirligi",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 17",
+      "homeTeam": {
+        "id": "rizespor",
+        "name": "Rizespor",
+        "shortName": "RIZ",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "genclerbirligi",
+        "name": "Gençlerbirliği",
+        "shortName": "GEN",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-17T10:30:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-17-eyupspor-samsunspor",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 17",
+      "homeTeam": {
+        "id": "eyupspor",
+        "name": "Eyüpspor",
+        "shortName": "EYÜ",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "samsunspor",
+        "name": "Samsunspor",
+        "shortName": "SAM",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-17T13:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-17-erzurumspor-trabzonspor",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 17",
+      "homeTeam": {
+        "id": "erzurumspor",
+        "name": "Erzurumspor",
+        "shortName": "ERZ",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "trabzonspor",
+        "name": "Trabzonspor",
+        "shortName": "TRA",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-17T13:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-17-goztepe-besiktas",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 17",
+      "homeTeam": {
+        "id": "goztepe",
+        "name": "Göztepe",
+        "shortName": "GÖZ",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "besiktas",
+        "name": "Beşiktaş",
+        "shortName": "BEŞ",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-17T16:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-17-alanyaspor-basaksehir",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 17",
+      "homeTeam": {
+        "id": "alanyaspor",
+        "name": "Alanyaspor",
+        "shortName": "ALA",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "basaksehir",
+        "name": "Başakşehir",
+        "shortName": "BAŞ",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-18T17:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-17-kocaelispor-kasimpasa",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 17",
+      "homeTeam": {
+        "id": "kocaelispor",
+        "name": "Kocaelispor",
+        "shortName": "KOC",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "kasimpasa",
+        "name": "Kasımpaşa",
+        "shortName": "KAS",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-18T17:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-7-bodo-glimt-atletico-de-madrid",
       "sport": "football",
       "league": "champions_league",
       "matchday": "Hafta 7",
       "homeTeam": {
-        "id": "bod-glimt",
+        "id": "bodo-glimt",
         "name": "Bodø/Glimt",
         "shortName": "BOD",
         "country": "EU"
       },
       "awayTeam": {
-        "id": "atl-tico-madrid",
-        "name": "Atlético Madrid",
-        "shortName": "AM",
+        "id": "atletico-de-madrid",
+        "name": "Atlético de Madrid",
+        "shortName": "ADM",
         "country": "EU"
       },
       "kickoffUTC": "2027-01-19T17:45:00Z",
-      "stadium": "Aspmyra Stadion",
       "status": "scheduled",
+      "stadium": null,
       "channel": "tabii spor",
       "isFreeToAir": false,
       "statusLabel": "Planlı"
     },
     {
-      "id": "tsdb-2594852",
+      "id": "official-champions_league-7-galatasaray-feyenoord",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "galatasaray",
+        "name": "Galatasaray",
+        "shortName": "GAL",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "feyenoord",
+        "name": "Feyenoord",
+        "shortName": "FEY",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-19T17:45:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "TRT 1",
+      "isFreeToAir": true,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-7-aek-athens-roma",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "aek-athens",
+        "name": "AEK Athens",
+        "shortName": "AA",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "roma",
+        "name": "Roma",
+        "shortName": "ROM",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-19T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-7-aston-villa-borussia-dortmund",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "aston-villa",
+        "name": "Aston Villa",
+        "shortName": "AV",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "borussia-dortmund",
+        "name": "Borussia Dortmund",
+        "shortName": "BD",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-19T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-7-inter-liverpool",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "inter",
+        "name": "Inter",
+        "shortName": "INT",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "liverpool",
+        "name": "Liverpool",
+        "shortName": "LIV",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-19T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-7-porto-slavia-praha",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "porto",
+        "name": "Porto",
+        "shortName": "POR",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "slavia-praha",
+        "name": "Slavia Praha",
+        "shortName": "SP",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-19T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-7-lille-slovan-bratislava",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "lille",
+        "name": "Lille",
+        "shortName": "LIL",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "slovan-bratislava",
+        "name": "Slovan Bratislava",
+        "shortName": "SB",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-19T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-7-real-madrid-lask",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "real-madrid",
+        "name": "Real Madrid",
+        "shortName": "RM",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "lask",
+        "name": "LASK",
+        "shortName": "LAS",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-19T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-7-stuttgart-club-brugge",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "stuttgart",
+        "name": "Stuttgart",
+        "shortName": "STU",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "club-brugge",
+        "name": "Club Brugge",
+        "shortName": "CB",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-19T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-7-fenerbahce-villarreal",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "fenerbahce",
+        "name": "Fenerbahçe",
+        "shortName": "FEN",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "villarreal",
+        "name": "Villarreal",
+        "shortName": "VIL",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-20T17:45:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "TRT 1",
+      "isFreeToAir": true,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-7-sabah-napoli",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "sabah",
+        "name": "Sabah",
+        "shortName": "SAB",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "napoli",
+        "name": "Napoli",
+        "shortName": "NAP",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-20T17:45:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-7-como-paris-saint-germain",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "como",
+        "name": "Como",
+        "shortName": "COM",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "paris-saint-germain",
+        "name": "Paris Saint-Germain",
+        "shortName": "PS",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-20T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-7-manchester-united-bayern-munchen",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "manchester-united",
+        "name": "Manchester United",
+        "shortName": "MU",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "bayern-munchen",
+        "name": "Bayern München",
+        "shortName": "BM",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-20T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-7-leipzig-shakhtar-donetsk",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "leipzig",
+        "name": "Leipzig",
+        "shortName": "LEI",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "shakhtar-donetsk",
+        "name": "Shakhtar Donetsk",
+        "shortName": "SD",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-20T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-7-lens-manchester-city",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "lens",
+        "name": "Lens",
+        "shortName": "LEN",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "manchester-city",
+        "name": "Manchester City",
+        "shortName": "MC",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-20T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-7-real-betis-arsenal",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "real-betis",
+        "name": "Real Betis",
+        "shortName": "RB",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "arsenal",
+        "name": "Arsenal",
+        "shortName": "ARS",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-20T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-7-sporting-cp-barcelona",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "sporting-cp",
+        "name": "Sporting CP",
+        "shortName": "SC",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "barcelona",
+        "name": "Barcelona",
+        "shortName": "BAR",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-20T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-7-viking-psv-eindhoven",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "viking",
+        "name": "Viking",
+        "shortName": "VIK",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "psv-eindhoven",
+        "name": "PSV Eindhoven",
+        "shortName": "PE",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-20T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-besiktas-union-sg",
       "sport": "football",
       "league": "europa_league",
       "matchday": "Hafta 7",
       "homeTeam": {
-        "id": "lillestr-m",
+        "id": "besiktas",
+        "name": "Beşiktaş",
+        "shortName": "BEŞ",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "union-sg",
+        "name": "Union SG",
+        "shortName": "US",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-21T17:45:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "TRT 1",
+      "isFreeToAir": true,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-ararat-armenia-celje",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "ararat-armenia",
+        "name": "Ararat-Armenia",
+        "shortName": "ARA",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "celje",
+        "name": "Celje",
+        "shortName": "CEL",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-21T17:45:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-ferencvaros-juventus",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "ferencvaros",
+        "name": "Ferencváros",
+        "shortName": "FER",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "juventus",
+        "name": "Juventus",
+        "shortName": "JUV",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-21T17:45:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-jagiellonia-lyon",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "jagiellonia",
+        "name": "Jagiellonia",
+        "shortName": "JAG",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "lyon",
+        "name": "Lyon",
+        "shortName": "LYO",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-21T17:45:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-lillestrom-bournemouth",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "lillestrom",
         "name": "Lillestrøm",
         "shortName": "LIL",
         "country": "EU"
@@ -141,9 +837,1617 @@
         "country": "EU"
       },
       "kickoffUTC": "2027-01-21T17:45:00Z",
-      "stadium": "Åråsen Stadion",
       "status": "scheduled",
+      "stadium": null,
       "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-n-e-c-nijmegen-benfica",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "n-e-c-nijmegen",
+        "name": "N.E.C. Nijmegen",
+        "shortName": "NN",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "benfica",
+        "name": "Benfica",
+        "shortName": "BEN",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-21T17:45:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-olympiacos-hoffenheim",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "olympiacos",
+        "name": "Olympiacos",
+        "shortName": "OLY",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "hoffenheim",
+        "name": "Hoffenheim",
+        "shortName": "HOF",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-21T17:45:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-real-sociedad-viktoria-plzen",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "real-sociedad",
+        "name": "Real Sociedad",
+        "shortName": "RS",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "viktoria-plzen",
+        "name": "Viktoria Plzeň",
+        "shortName": "VP",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-21T17:45:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-sturm-graz-ofi-crete",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "sturm-graz",
+        "name": "Sturm Graz",
+        "shortName": "SG",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "ofi-crete",
+        "name": "OFI Crete",
+        "shortName": "OC",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-21T17:45:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-az-alkmaar-gnk-dinamo",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "az-alkmaar",
+        "name": "AZ Alkmaar",
+        "shortName": "AA",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "gnk-dinamo",
+        "name": "GNK Dinamo",
+        "shortName": "GD",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-21T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-leverkusen-salzburg",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "leverkusen",
+        "name": "Leverkusen",
+        "shortName": "LEV",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "salzburg",
+        "name": "Salzburg",
+        "shortName": "SAL",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-21T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-celtic-marseille",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "celtic",
+        "name": "Celtic",
+        "shortName": "CEL",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "marseille",
+        "name": "Marseille",
+        "shortName": "MAR",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-21T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-crystal-palace-sparta-praha",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "crystal-palace",
+        "name": "Crystal Palace",
+        "shortName": "CP",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "sparta-praha",
+        "name": "Sparta Praha",
+        "shortName": "SP",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-21T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-hapoel-beer-sheva-celta",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "hapoel-beer-sheva",
+        "name": "Hapoel Beer-Sheva",
+        "shortName": "HB",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "celta",
+        "name": "Celta",
+        "shortName": "CEL",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-21T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-lech-poznan-torreense",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "lech-poznan",
+        "name": "Lech Poznań",
+        "shortName": "LP",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "torreense",
+        "name": "Torreense",
+        "shortName": "TOR",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-21T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-levski-sofia-milan",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "levski-sofia",
+        "name": "Levski Sofia",
+        "shortName": "LS",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "milan",
+        "name": "Milan",
+        "shortName": "MIL",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-21T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-anderlecht-sunderland",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "anderlecht",
+        "name": "Anderlecht",
+        "shortName": "AND",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "sunderland",
+        "name": "Sunderland",
+        "shortName": "SUN",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-21T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-7-rennes-omonia",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 7",
+      "homeTeam": {
+        "id": "rennes",
+        "name": "Rennes",
+        "shortName": "REN",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "omonia",
+        "name": "Omonia",
+        "shortName": "OMO",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-21T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-18-trabzonspor-kasimpasa",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 18",
+      "homeTeam": {
+        "id": "trabzonspor",
+        "name": "Trabzonspor",
+        "shortName": "TRA",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "kasimpasa",
+        "name": "Kasımpaşa",
+        "shortName": "KAS",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-22T17:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-18-kocaelispor-basaksehir",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 18",
+      "homeTeam": {
+        "id": "kocaelispor",
+        "name": "Kocaelispor",
+        "shortName": "KOC",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "basaksehir",
+        "name": "Başakşehir",
+        "shortName": "BAŞ",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-23T10:30:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-18-corum-fk-galatasaray",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 18",
+      "homeTeam": {
+        "id": "corum-fk",
+        "name": "Çorum FK",
+        "shortName": "ÇF",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "galatasaray",
+        "name": "Galatasaray",
+        "shortName": "GAL",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-23T13:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-18-fenerbahce-genclerbirligi",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 18",
+      "homeTeam": {
+        "id": "fenerbahce",
+        "name": "Fenerbahçe",
+        "shortName": "FEN",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "genclerbirligi",
+        "name": "Gençlerbirliği",
+        "shortName": "GEN",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-23T16:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-18-erzurumspor-amedspor",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 18",
+      "homeTeam": {
+        "id": "erzurumspor",
+        "name": "Erzurumspor",
+        "shortName": "ERZ",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "amedspor",
+        "name": "Amedspor",
+        "shortName": "AME",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-24T10:30:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-18-alanyaspor-gaziantep",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 18",
+      "homeTeam": {
+        "id": "alanyaspor",
+        "name": "Alanyaspor",
+        "shortName": "ALA",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "gaziantep",
+        "name": "Gaziantep",
+        "shortName": "GAZ",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-24T13:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-18-rizespor-konyaspor",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 18",
+      "homeTeam": {
+        "id": "rizespor",
+        "name": "Rizespor",
+        "shortName": "RIZ",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "konyaspor",
+        "name": "Konyaspor",
+        "shortName": "KON",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-24T13:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-18-eyupspor-besiktas",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 18",
+      "homeTeam": {
+        "id": "eyupspor",
+        "name": "Eyüpspor",
+        "shortName": "EYÜ",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "besiktas",
+        "name": "Beşiktaş",
+        "shortName": "BEŞ",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-24T16:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-18-goztepe-samsunspor",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 18",
+      "homeTeam": {
+        "id": "goztepe",
+        "name": "Göztepe",
+        "shortName": "GÖZ",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "samsunspor",
+        "name": "Samsunspor",
+        "shortName": "SAM",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-25T17:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-arsenal-sabah",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "arsenal",
+        "name": "Arsenal",
+        "shortName": "ARS",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "sabah",
+        "name": "Sabah",
+        "shortName": "SAB",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-roma-lille",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "roma",
+        "name": "Roma",
+        "shortName": "ROM",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "lille",
+        "name": "Lille",
+        "shortName": "LIL",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-atletico-de-madrid-fenerbahce",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "atletico-de-madrid",
+        "name": "Atlético de Madrid",
+        "shortName": "ADM",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "fenerbahce",
+        "name": "Fenerbahçe",
+        "shortName": "FEN",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "TRT 1",
+      "isFreeToAir": true,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-borussia-dortmund-aek-athens",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "borussia-dortmund",
+        "name": "Borussia Dortmund",
+        "shortName": "BD",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "aek-athens",
+        "name": "AEK Athens",
+        "shortName": "AA",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-club-brugge-bodo-glimt",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "club-brugge",
+        "name": "Club Brugge",
+        "shortName": "CB",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "bodo-glimt",
+        "name": "Bodø/Glimt",
+        "shortName": "BOD",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-bayern-munchen-real-betis",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "bayern-munchen",
+        "name": "Bayern München",
+        "shortName": "BM",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "real-betis",
+        "name": "Real Betis",
+        "shortName": "RB",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-barcelona-como",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "barcelona",
+        "name": "Barcelona",
+        "shortName": "BAR",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "como",
+        "name": "Como",
+        "shortName": "COM",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-shakhtar-donetsk-real-madrid",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "shakhtar-donetsk",
+        "name": "Shakhtar Donetsk",
+        "shortName": "SD",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "real-madrid",
+        "name": "Real Madrid",
+        "shortName": "RM",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-feyenoord-leipzig",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "feyenoord",
+        "name": "Feyenoord",
+        "shortName": "FEY",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "leipzig",
+        "name": "Leipzig",
+        "shortName": "LEI",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-lask-porto",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "lask",
+        "name": "LASK",
+        "shortName": "LAS",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "porto",
+        "name": "Porto",
+        "shortName": "POR",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-liverpool-lens",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "liverpool",
+        "name": "Liverpool",
+        "shortName": "LIV",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "lens",
+        "name": "Lens",
+        "shortName": "LEN",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-manchester-city-sporting-cp",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "manchester-city",
+        "name": "Manchester City",
+        "shortName": "MC",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "sporting-cp",
+        "name": "Sporting CP",
+        "shortName": "SC",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-paris-saint-germain-galatasaray",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "paris-saint-germain",
+        "name": "Paris Saint-Germain",
+        "shortName": "PS",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "galatasaray",
+        "name": "Galatasaray",
+        "shortName": "GAL",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "TRT 1",
+      "isFreeToAir": true,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-psv-eindhoven-stuttgart",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "psv-eindhoven",
+        "name": "PSV Eindhoven",
+        "shortName": "PE",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "stuttgart",
+        "name": "Stuttgart",
+        "shortName": "STU",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-slavia-praha-aston-villa",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "slavia-praha",
+        "name": "Slavia Praha",
+        "shortName": "SP",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "aston-villa",
+        "name": "Aston Villa",
+        "shortName": "AV",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-napoli-viking",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "napoli",
+        "name": "Napoli",
+        "shortName": "NAP",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "viking",
+        "name": "Viking",
+        "shortName": "VIK",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-villarreal-manchester-united",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "villarreal",
+        "name": "Villarreal",
+        "shortName": "VIL",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "manchester-united",
+        "name": "Manchester United",
+        "shortName": "MU",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-champions_league-8-slovan-bratislava-inter",
+      "sport": "football",
+      "league": "champions_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "slovan-bratislava",
+        "name": "Slovan Bratislava",
+        "shortName": "SB",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "inter",
+        "name": "Inter",
+        "shortName": "INT",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-27T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-milan-ararat-armenia",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "milan",
+        "name": "Milan",
+        "shortName": "MIL",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "ararat-armenia",
+        "name": "Ararat-Armenia",
+        "shortName": "ARA",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-sparta-praha-rennes",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "sparta-praha",
+        "name": "Sparta Praha",
+        "shortName": "SP",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "rennes",
+        "name": "Rennes",
+        "shortName": "REN",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-bournemouth-hapoel-beer-sheva",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "bournemouth",
+        "name": "Bournemouth",
+        "shortName": "BOU",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "hapoel-beer-sheva",
+        "name": "Hapoel Beer-Sheva",
+        "shortName": "HB",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-salzburg-crystal-palace",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "salzburg",
+        "name": "Salzburg",
+        "shortName": "SAL",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "crystal-palace",
+        "name": "Crystal Palace",
+        "shortName": "CP",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-viktoria-plzen-jagiellonia",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "viktoria-plzen",
+        "name": "Viktoria Plzeň",
+        "shortName": "VP",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "jagiellonia",
+        "name": "Jagiellonia",
+        "shortName": "JAG",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-gnk-dinamo-sturm-graz",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "gnk-dinamo",
+        "name": "GNK Dinamo",
+        "shortName": "GD",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "sturm-graz",
+        "name": "Sturm Graz",
+        "shortName": "SG",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-juventus-real-sociedad",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "juventus",
+        "name": "Juventus",
+        "shortName": "JUV",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "real-sociedad",
+        "name": "Real Sociedad",
+        "shortName": "RS",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-celje-n-e-c-nijmegen",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "celje",
+        "name": "Celje",
+        "shortName": "CEL",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "n-e-c-nijmegen",
+        "name": "N.E.C. Nijmegen",
+        "shortName": "NN",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-ofi-crete-lech-poznan",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "ofi-crete",
+        "name": "OFI Crete",
+        "shortName": "OC",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "lech-poznan",
+        "name": "Lech Poznań",
+        "shortName": "LP",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-marseille-anderlecht",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "marseille",
+        "name": "Marseille",
+        "shortName": "MAR",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "anderlecht",
+        "name": "Anderlecht",
+        "shortName": "AND",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-lyon-leverkusen",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "lyon",
+        "name": "Lyon",
+        "shortName": "LYO",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "leverkusen",
+        "name": "Leverkusen",
+        "shortName": "LEV",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-omonia-besiktas",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "omonia",
+        "name": "Omonia",
+        "shortName": "OMO",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "besiktas",
+        "name": "Beşiktaş",
+        "shortName": "BEŞ",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "TRT 1",
+      "isFreeToAir": true,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-union-sg-celtic",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "union-sg",
+        "name": "Union SG",
+        "shortName": "US",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "celtic",
+        "name": "Celtic",
+        "shortName": "CEL",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-celta-lillestrom",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "celta",
+        "name": "Celta",
+        "shortName": "CEL",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "lillestrom",
+        "name": "Lillestrøm",
+        "shortName": "LIL",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-torreense-olympiacos",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "torreense",
+        "name": "Torreense",
+        "shortName": "TOR",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "olympiacos",
+        "name": "Olympiacos",
+        "shortName": "OLY",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-benfica-az-alkmaar",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "benfica",
+        "name": "Benfica",
+        "shortName": "BEN",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "az-alkmaar",
+        "name": "AZ Alkmaar",
+        "shortName": "AA",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-sunderland-levski-sofia",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "sunderland",
+        "name": "Sunderland",
+        "shortName": "SUN",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "levski-sofia",
+        "name": "Levski Sofia",
+        "shortName": "LS",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-europa_league-8-hoffenheim-ferencvaros",
+      "sport": "football",
+      "league": "europa_league",
+      "matchday": "Hafta 8",
+      "homeTeam": {
+        "id": "hoffenheim",
+        "name": "Hoffenheim",
+        "shortName": "HOF",
+        "country": "EU"
+      },
+      "awayTeam": {
+        "id": "ferencvaros",
+        "name": "Ferencváros",
+        "shortName": "FER",
+        "country": "EU"
+      },
+      "kickoffUTC": "2027-01-28T20:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "tabii spor",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-19-amedspor-kocaelispor",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 19",
+      "homeTeam": {
+        "id": "amedspor",
+        "name": "Amedspor",
+        "shortName": "AME",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "kocaelispor",
+        "name": "Kocaelispor",
+        "shortName": "KOC",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-29T17:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-19-kasimpasa-corum-fk",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 19",
+      "homeTeam": {
+        "id": "kasimpasa",
+        "name": "Kasımpaşa",
+        "shortName": "KAS",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "corum-fk",
+        "name": "Çorum FK",
+        "shortName": "ÇF",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-30T10:30:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-19-genclerbirligi-goztepe",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 19",
+      "homeTeam": {
+        "id": "genclerbirligi",
+        "name": "Gençlerbirliği",
+        "shortName": "GEN",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "goztepe",
+        "name": "Göztepe",
+        "shortName": "GÖZ",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-30T13:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-19-basaksehir-trabzonspor",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 19",
+      "homeTeam": {
+        "id": "basaksehir",
+        "name": "Başakşehir",
+        "shortName": "BAŞ",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "trabzonspor",
+        "name": "Trabzonspor",
+        "shortName": "TRA",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-30T16:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-19-gaziantep-eyupspor",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 19",
+      "homeTeam": {
+        "id": "gaziantep",
+        "name": "Gaziantep",
+        "shortName": "GAZ",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "eyupspor",
+        "name": "Eyüpspor",
+        "shortName": "EYÜ",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-31T10:30:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-19-samsunspor-rizespor",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 19",
+      "homeTeam": {
+        "id": "samsunspor",
+        "name": "Samsunspor",
+        "shortName": "SAM",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "rizespor",
+        "name": "Rizespor",
+        "shortName": "RIZ",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-31T13:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-19-konyaspor-fenerbahce",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 19",
+      "homeTeam": {
+        "id": "konyaspor",
+        "name": "Konyaspor",
+        "shortName": "KON",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "fenerbahce",
+        "name": "Fenerbahçe",
+        "shortName": "FEN",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-31T13:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-19-galatasaray-erzurumspor",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 19",
+      "homeTeam": {
+        "id": "galatasaray",
+        "name": "Galatasaray",
+        "shortName": "GAL",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "erzurumspor",
+        "name": "Erzurumspor",
+        "shortName": "ERZ",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-01-31T16:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
+      "isFreeToAir": false,
+      "statusLabel": "Planlı"
+    },
+    {
+      "id": "official-super_lig-19-besiktas-alanyaspor",
+      "sport": "football",
+      "league": "super_lig",
+      "matchday": "Hafta 19",
+      "homeTeam": {
+        "id": "besiktas",
+        "name": "Beşiktaş",
+        "shortName": "BEŞ",
+        "country": "TR"
+      },
+      "awayTeam": {
+        "id": "alanyaspor",
+        "name": "Alanyaspor",
+        "shortName": "ALA",
+        "country": "TR"
+      },
+      "kickoffUTC": "2027-02-01T17:00:00Z",
+      "status": "scheduled",
+      "stadium": null,
+      "channel": "beIN Sports 1",
       "isFreeToAir": false,
       "statusLabel": "Planlı"
     }
