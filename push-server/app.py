@@ -1,0 +1,224 @@
+"""MatchDial remote push pilot. Tokens and auth secrets must never appear in logs."""
+import hashlib, json, os, re, secrets, time, urllib.request
+from pathlib import Path
+from flask import Flask, request, jsonify
+import jwt
+from jwt import PyJWKClient
+import psycopg
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+from events import observations, transition, message, ident, KINDS
+
+app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 2_000_000
+TOKEN = re.compile(r"^(Expo|Exponent)PushToken\[[A-Za-z0-9_-]{8,100}\]$")
+SECRET = re.compile(r"^[a-f0-9]{64}$")
+AUDIENCE = "matchdial-push-worker"
+ISSUER = "https://token.actions.githubusercontent.com"
+JWKS = PyJWKClient(ISSUER+"/.well-known/jwks")
+REPO = "kaplanmustafa/MatchDial"
+MAX_INSTALLATIONS = 100
+
+def db():
+    return psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=12, row_factory=dict_row)
+
+def init():
+    with db() as conn:
+        conn.execute(Path(__file__).with_name("schema.sql").read_text())
+
+def digest(s): return hashlib.sha256(s.encode()).hexdigest()
+def error(code, status): return jsonify(error=code),status
+def body():
+    data = request.get_json(silent=True)
+    if not isinstance(data,dict): raise ValueError()
+    return data
+
+def bearer_hash():
+    raw=request.headers.get("Authorization","")
+    if not raw.startswith("Bearer ") or not SECRET.fullmatch(raw[7:]): raise PermissionError()
+    return digest(raw[7:])
+
+def prefs(d):
+    teams,kinds,lang=d.get("teams"),d.get("kinds"),d.get("lang")
+    if not isinstance(teams,list) or len(teams)>100 or not all(ident(t) for t in teams): raise ValueError()
+    if not isinstance(kinds,list) or len(kinds)>3 or not all(isinstance(k,str) and k in KINDS for k in kinds): raise ValueError()
+    if lang not in ("tr","en"): raise ValueError()
+    return sorted(set(teams)),sorted(set(kinds)),lang
+
+def expo(path, data):
+    req=urllib.request.Request("https://exp.host/--/api/v2/push/"+path,
+        data=json.dumps(data).encode(),headers={"Content-Type":"application/json","Accept":"application/json"},method="POST")
+    with urllib.request.urlopen(req,timeout=15) as res:
+        return json.load(res)["data"]
+
+def ticket_ok(ticket):
+    return isinstance(ticket,dict) and ticket.get("status")=="ok" and isinstance(ticket.get("id"),str)
+
+@app.errorhandler(ValueError)
+def invalid(_): return error("invalid_request",400)
+@app.errorhandler(PermissionError)
+def unauthorized(_): return error("unauthorized",401)
+@app.errorhandler(psycopg.Error)
+def unavailable(_): return error("temporarily_unavailable",503)
+
+@app.get("/healthz")
+def health():
+    return jsonify(ok=True)
+
+@app.get("/readyz")
+def ready():
+    with db() as c: c.execute("SELECT 1 FROM installations LIMIT 1")
+    return jsonify(ok=True)
+
+@app.post("/v1/challenges")
+def challenge():
+    ah=bearer_hash(); d=body(); token=d.get("token")
+    if not isinstance(token,str) or not TOKEN.fullmatch(token): raise ValueError()
+    teams,kinds,lang=prefs(d)
+    cid,proof=secrets.token_hex(16),secrets.token_hex(32)
+    with db() as c:
+        c.execute("SELECT pg_advisory_xact_lock(424201)")
+        c.execute("DELETE FROM challenges WHERE expires_at<now()")
+        if c.execute("SELECT count(*) n FROM challenges").fetchone()["n"]>=30: return error("rate_limited",429)
+        if c.execute("SELECT 1 FROM challenges WHERE (token=%s OR auth_hash=%s) AND created_at>now()-interval '60 seconds'",(token,ah)).fetchone(): return error("rate_limited",429)
+        c.execute("DELETE FROM challenges WHERE token=%s OR auth_hash=%s",(token,ah))
+        c.execute("INSERT INTO challenges(id,token,auth_hash,proof_hash,teams,kinds,lang,expires_at) VALUES(%s,%s,%s,%s,%s,%s,%s,now()+interval '5 minutes')",
+                  (cid,token,ah,digest(proof),teams,kinds,lang))
+    try:
+        result=expo("send",{"to":token,"title":"MatchDial","body":"Bildirim bağlantısı doğrulanıyor." if lang=="tr" else "Verifying notification connection.",
+            "ttl":120,"data":{"kind":"push-enrollment","challengeId":cid,"proof":proof}})
+        if isinstance(result,list): result=result[0] if len(result)==1 else None
+        if not ticket_ok(result): return error("push_unavailable",503)
+    except Exception: return error("push_unavailable",503)
+    return jsonify(challengeId=cid),202
+
+@app.post("/v1/confirm")
+def confirm():
+    ah=bearer_hash(); d=body(); cid,proof=d.get("challengeId"),d.get("proof")
+    if not isinstance(cid,str) or not re.fullmatch(r"[a-f0-9]{32}",cid) or not isinstance(proof,str) or not SECRET.fullmatch(proof): raise ValueError()
+    with db() as c:
+        c.execute("SELECT pg_advisory_xact_lock(424201)")
+        row=c.execute("SELECT * FROM challenges WHERE id=%s AND auth_hash=%s AND expires_at>now() FOR UPDATE",(cid,ah)).fetchone()
+        if not row or not secrets.compare_digest(row["proof_hash"],digest(proof)): raise PermissionError()
+        c.execute("DELETE FROM installations WHERE expires_at<now()")
+        if c.execute("SELECT count(*) n FROM installations WHERE auth_hash<>%s AND token<>%s",(ah,row["token"])).fetchone()["n"]>=MAX_INSTALLATIONS: return error("pilot_full",503)
+        c.execute("DELETE FROM installations WHERE token=%s AND auth_hash<>%s",(row["token"],ah))
+        # New proof / token rotation discards old queued deliveries for this installation.
+        c.execute("DELETE FROM deliveries WHERE auth_hash=%s",(ah,))
+        c.execute("""INSERT INTO installations(auth_hash,token,teams,kinds,lang,expires_at) VALUES(%s,%s,%s,%s,%s,now()+interval '45 days')
+            ON CONFLICT(auth_hash) DO UPDATE SET token=excluded.token,teams=excluded.teams,kinds=excluded.kinds,lang=excluded.lang,expires_at=excluded.expires_at""",
+            (ah,row["token"],row["teams"],row["kinds"],row["lang"]))
+        c.execute("DELETE FROM challenges WHERE id=%s",(cid,))
+    return jsonify(active=True)
+
+@app.put("/v1/installation")
+def update():
+    ah=bearer_hash(); d=body(); teams,kinds,lang=prefs(d)
+    token=d.get("token")
+    if not isinstance(token,str) or not TOKEN.fullmatch(token): raise ValueError()
+    with db() as c:
+        row=c.execute("""UPDATE installations SET teams=%s,kinds=%s,lang=%s,expires_at=now()+interval '45 days'
+             WHERE auth_hash=%s AND token=%s AND expires_at>now() RETURNING auth_hash""",(teams,kinds,lang,ah,token)).fetchone()
+        if not row: return error("registration_required",409)
+    return jsonify(active=True)
+
+@app.delete("/v1/installation")
+def remove():
+    ah=bearer_hash()
+    with db() as c:
+        c.execute("DELETE FROM challenges WHERE auth_hash=%s",(ah,))
+        c.execute("DELETE FROM installations WHERE auth_hash=%s",(ah,))
+    return jsonify(active=False)
+
+def authorized_worker():
+    raw=request.headers.get("Authorization","")
+    if not raw.startswith("Bearer "): raise PermissionError()
+    try:
+        token=raw[7:]
+        claims=jwt.decode(token,JWKS.get_signing_key_from_jwt(token).key,algorithms=["RS256"],audience=AUDIENCE,issuer=ISSUER,options={"require":["exp","iat","sub","repository","ref","workflow_ref","event_name"]})
+        if claims["repository"].lower()!=REPO.lower() or claims["ref"]!="refs/heads/main" or claims["workflow_ref"].lower()!=f"{REPO}/.github/workflows/update-matches.yml@refs/heads/main".lower() or claims["event_name"] not in ("schedule","workflow_dispatch"): raise PermissionError()
+    except Exception: raise PermissionError() from None
+
+def enqueue(payload, now):
+    rows=observations(payload,now)
+    with db() as c:
+        c.execute("SELECT pg_advisory_xact_lock(424202)")
+        c.execute("DELETE FROM installations WHERE expires_at<now()")
+        c.execute("DELETE FROM challenges WHERE expires_at<now()")
+        c.execute("DELETE FROM snapshots WHERE updated_at<now()-interval '7 days'")
+        c.execute("DELETE FROM deliveries WHERE created_at<now()-interval '7 days'")
+        count=0
+        for mid,new in rows.items():
+            old=c.execute("SELECT state FROM snapshots WHERE match_id=%s",(mid,)).fetchone()
+            state,kind=transition(old["state"] if old else None,new)
+            if old and state==old["state"]: continue
+            c.execute("""INSERT INTO snapshots(match_id,state) VALUES(%s,%s)
+                ON CONFLICT(match_id) DO UPDATE SET state=excluded.state,updated_at=now()""",(mid,Jsonb(state)))
+            if kind:
+                eid=digest(json.dumps([mid,kind,state["observed"],state["score"]],separators=(",",":")))
+                event=dict(id=eid,matchId=mid,kind=kind,snapshot=state)
+                count+=c.execute("""INSERT INTO deliveries(event_id,auth_hash,event)
+                    SELECT %s,auth_hash,%s FROM installations WHERE expires_at>now()
+                    AND teams && %s::text[] AND %s=ANY(kinds) ON CONFLICT DO NOTHING""",
+                    (eid,Jsonb(event),state["teams"],kind)).rowcount
+        return count
+
+def dispatch():
+    # Reserve durably BEFORE network I/O. Ambiguous sends are not replayed.
+    with db() as c:
+        c.execute("SELECT pg_advisory_xact_lock(424203)")
+        c.execute("UPDATE deliveries SET state='expired' WHERE state='pending' AND created_at<now()-interval '5 minutes'")
+        rows=c.execute("""SELECT d.event_id,d.auth_hash,d.event,i.token,i.lang FROM deliveries d
+          JOIN installations i USING(auth_hash) WHERE d.state='pending' AND i.expires_at>now()
+          AND i.teams && ARRAY(SELECT jsonb_array_elements_text(d.event->'snapshot'->'teams'))
+          AND (d.event->>'kind')=ANY(i.kinds) ORDER BY d.created_at LIMIT 100 FOR UPDATE OF d SKIP LOCKED""").fetchall()
+        for r in rows:
+            c.execute("UPDATE deliveries SET state='reserved' WHERE event_id=%s AND auth_hash=%s",(r["event_id"],r["auth_hash"]))
+    if not rows:return 0
+    try:
+        tickets=expo("send",[message(r["event"],r["lang"],r["token"]) for r in rows])
+        if not isinstance(tickets,list) or len(tickets)!=len(rows): raise ValueError()
+    except Exception:
+        # Reservations remain non-retryable (unknown whether Expo accepted).
+        return 0
+    accepted=0
+    with db() as c:
+        for r,t in zip(rows,tickets):
+            ok=ticket_ok(t)
+            c.execute("UPDATE deliveries SET state=%s,ticket=%s WHERE event_id=%s AND auth_hash=%s",
+                      ("accepted" if ok else "rejected",t["id"] if ok else None,r["event_id"],r["auth_hash"]))
+            if ok:accepted+=1
+            elif isinstance(t,dict) and (t.get("details") or {}).get("error")=="DeviceNotRegistered":
+                c.execute("DELETE FROM installations WHERE auth_hash=%s AND token=%s",(r["auth_hash"],r["token"]))
+    return accepted
+
+def receipts():
+    with db() as c:
+        rows=c.execute("""SELECT d.event_id,d.auth_hash,d.ticket,i.token FROM deliveries d JOIN installations i USING(auth_hash)
+          WHERE d.state='accepted' AND d.created_at<now()-interval '15 minutes' ORDER BY d.created_at LIMIT 200""").fetchall()
+    if not rows:return
+    try:
+        results=expo("getReceipts",{"ids":[r["ticket"] for r in rows]})
+        if not isinstance(results,dict): return
+    except Exception:return
+    with db() as c:
+        for r in rows:
+            t=results.get(r["ticket"])
+            if not isinstance(t,dict):continue
+            c.execute("UPDATE deliveries SET state=%s WHERE event_id=%s AND auth_hash=%s AND ticket=%s",
+                ("delivered_to_provider" if t.get("status")=="ok" else "receipt_error",r["event_id"],r["auth_hash"],r["ticket"]))
+            if (t.get("details") or {}).get("error")=="DeviceNotRegistered":
+                c.execute("DELETE FROM installations WHERE auth_hash=%s AND token=%s",(r["auth_hash"],r["token"]))
+
+@app.post("/internal/tick")
+def tick():
+    authorized_worker()
+    payload=body()
+    # A stale feed must not block processing receipts from previous runs.
+    try: queued=enqueue(payload,time.time())
+    except ValueError: queued=0
+    sent=dispatch();receipts()
+    return jsonify(queued=queued,accepted=sent)
+
+if __name__=="__main__":
+    init()

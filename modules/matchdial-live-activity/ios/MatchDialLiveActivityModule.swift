@@ -1,6 +1,7 @@
 import ActivityKit
 import ExpoModulesCore
 import Foundation
+import Security
 
 private struct ActivityInput: Decodable {
     let id: String
@@ -28,9 +29,55 @@ private struct ActivityInput: Decodable {
     }
 }
 
+private enum PushCredential {
+    static let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "com.kaplanmustafa.matchdial.push",
+        kSecAttrAccount as String: "installation"
+    ]
+    static func read() throws -> String? {
+        var lookup = query
+        lookup[kSecReturnData as String] = true
+        lookup[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(lookup as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data,
+              let value = String(data: data, encoding: .utf8) else {
+            throw NSError(domain: "MatchDialPushCredential", code: Int(status))
+        }
+        return value
+    }
+    static func getOrCreate() throws -> String {
+        if let existing = try read() { return existing }
+        var bytes = [UInt8](repeating: 0, count: 32)
+        let status = bytes.withUnsafeMutableBytes { buffer in
+            SecRandomCopyBytes(kSecRandomDefault, buffer.count, buffer.baseAddress!)
+        }
+        guard status == errSecSuccess else { throw NSError(domain: "MatchDialPushCredential", code: Int(status)) }
+        let secret = bytes.map { String(format: "%02x", $0) }.joined()
+        var add = query
+        add[kSecValueData as String] = Data(secret.utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let stored = SecItemAdd(add as CFDictionary, nil)
+        if stored == errSecDuplicateItem, let existing = try read() { return existing }
+        guard stored == errSecSuccess else { throw NSError(domain: "MatchDialPushCredential", code: Int(stored)) }
+        return secret
+    }
+    static func clear() throws {
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw NSError(domain: "MatchDialPushCredential", code: Int(status))
+        }
+    }
+}
+
 public class MatchDialLiveActivityModule: Module {
     public func definition() -> ModuleDefinition {
         Name("MatchDialLiveActivity")
+        AsyncFunction("readPushSecret") { () throws -> String? in try PushCredential.read() }
+        AsyncFunction("getOrCreatePushSecret") { () throws -> String in try PushCredential.getOrCreate() }
+        AsyncFunction("clearPushSecret") { () throws -> Void in try PushCredential.clear() }
         Function("isEnabled") { ActivityAuthorizationInfo().areActivitiesEnabled }
         Function("activeMatchId") {
             Activity<MatchDialActivityAttributes>.activities.first?.attributes.matchId
@@ -69,3 +116,4 @@ public class MatchDialLiveActivityModule: Module {
         }
     }
 }
+

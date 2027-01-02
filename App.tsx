@@ -6,7 +6,6 @@ import {
   Linking,
   Modal,
   Pressable,
-  Platform,
   RefreshControl,
   ScrollView,
   Share,
@@ -28,7 +27,7 @@ import { profileLabel } from "./src/i18n/profileLabels";
 import { ALERT_KINDS, AlertKind, sanitizeAlertKinds, teamUpcoming, teamResults, headToHead, validFixturePayload } from "./src/utils/teamProfile";
 import { centerLabel } from "./src/i18n/centerLabels";
 import { hasScore, isLive, liveWindow, recentFinished, scoreEvents, teamForm, teamStanding, withTeamContext } from "./src/utils/matchCenter";
-import { sendRemotePushTest } from "./src/utils/remotePushTest";
+import { automaticPushAvailable, disableAutomaticPush, enrollAutomaticPush, syncAutomaticPush, PushStatus } from "./src/utils/automaticPush";
 import { showForegroundScoreAlerts } from "./src/utils/scoreAlerts";
 import { WatchSetup } from "./src/components/WatchSetup";
 import { StandingsScreen } from "./src/components/StandingsScreen";
@@ -57,6 +56,7 @@ const KEY_WIDGET_TEAM = "matchdial_widget_team_v1";
 const KEY_REMINDERS = "matchdial_reminders_v1";
 const KEY_ALERT_KINDS = "matchdial_alert_kinds_v1";
 const KEY_SCORE_ALERTS = "matchdial_score_alerts_v1";
+const KEY_REMOTE_ALERTS = "matchdial_remote_alerts_v1";
 
 const KEY_HOME_PREFS="matchdial_home_preferences_v1";
 type Tab = "matches" | "teams" | "standings" | "settings";
@@ -220,10 +220,15 @@ function MatchDialApp() {
   const [selectedSnapshot, setSelectedMatch] = useState<MatchItem | null>(null);
   const selectedMatch = selectedSnapshot ? payload.matches.find(m=>m.id===selectedSnapshot.id)??selectedSnapshot:null;
   const [scoreAlerts,setScoreAlerts]=useState(false);
-  const [pushTestBusy,setPushTestBusy]=useState(false);
-  const pushTestLock=useRef(false);
-  const lastPushTest=useRef(0);
+  const [remoteAlerts,setRemoteAlerts]=useState(false);
+  const [remoteBusy,setRemoteBusy]=useState(false);
+  const [remoteStatus,setRemoteStatus]=useState<PushStatus|null>(null);
+  const remoteLock=useRef(false);
+  const remoteQueue=useRef<Promise<void>>(Promise.resolve());
+  const remoteDesired=useRef(false);
+  const pushPrefs=useRef({teams:favorites,kinds:[] as AlertKind[],lang});
   const [alertKinds,setAlertKinds]=useState<AlertKind[]>([...ALERT_KINDS]);
+  pushPrefs.current={teams:favorites,kinds:alertKinds,lang};
   const [selectedTeam,setSelectedTeam]=useState<TeamInfo|null>(null);
   const [pendingMatchId,setPendingMatchId]=useState<string|null>(null);
   const [studioExpanded,setStudioExpanded]=useState(false);
@@ -321,7 +326,7 @@ function MatchDialApp() {
   useEffect(() => {
     (async () => {
       try {
-        const [f, th, l, cache, wt, reminders, alerts, home, kinds] = await Promise.all([
+        const [f, th, l, cache, wt, reminders, alerts, home, kinds, remote] = await Promise.all([
           AsyncStorage.getItem(KEY_FAVS),
           AsyncStorage.getItem(KEY_THEME),
           AsyncStorage.getItem(KEY_LANG),
@@ -331,8 +336,10 @@ function MatchDialApp() {
           AsyncStorage.getItem(KEY_SCORE_ALERTS),
           AsyncStorage.getItem(KEY_HOME_PREFS),
           AsyncStorage.getItem(KEY_ALERT_KINDS),
+          AsyncStorage.getItem(KEY_REMOTE_ALERTS),
         ]);
         if (alerts==="true") setScoreAlerts(true);
+        if(remote==="true"){remoteDesired.current=true;setRemoteAlerts(true);}
         if(kinds){try{setAlertKinds(sanitizeAlertKinds(JSON.parse(kinds)))}catch{}}
         if (reminders) { try { setReminderOffsets(sanitizeOffsets(JSON.parse(reminders))); } catch { /* invalid settings */ } }
         if (f) {
@@ -371,21 +378,47 @@ function MatchDialApp() {
   }, [hydrated, loadRemote, payload.matches]);
 
   useEffect(()=>{
-    if(!hydrated||!scoreAlerts||AppState.currentState!=="active"){previousScoreFeed.current=null;return;}
+    if(!hydrated||!scoreAlerts||remoteAlerts||AppState.currentState!=="active"){previousScoreFeed.current=null;return;}
     const previous=previousScoreFeed.current;previousScoreFeed.current=payload;
     if(previous&&previous!==payload&&Date.parse(payload.updatedAt)>Date.parse(previous.updatedAt)){
       void showForegroundScoreAlerts(scoreEvents(previous.matches,payload.matches,favorites,Date.now()).filter(event=>alertKinds.includes(event.kind)),lang).catch(()=>{});
     }
-  },[hydrated,scoreAlerts,payload,favorites,lang,alertKinds]);
-  const runPushTest=async()=>{
-    if(pushTestLock.current)return;
-    if(Date.now()-lastPushTest.current<60000){Alert.alert("MatchDial",lang==="tr"?"Yeni test için bir dakika bekle.":"Wait one minute before testing again.");return;}
-    pushTestLock.current=true;setPushTestBusy(true);lastPushTest.current=Date.now();
+  },[hydrated,scoreAlerts,remoteAlerts,payload,favorites,lang,alertKinds]);
+  // Serialize changes so a queued preference update cannot undo opt-out.
+  const queueRemoteSync=useCallback(()=>{
+    remoteQueue.current=remoteQueue.current.catch(()=>{}).then(async()=>{
+      if(!remoteDesired.current||remoteLock.current)return;
+      const result=await syncAutomaticPush(pushPrefs.current);
+      if(remoteDesired.current)setRemoteStatus(result);
+    });
+  },[]);
+  useEffect(()=>{
+    if(!hydrated||!remoteAlerts)return;
+    queueRemoteSync();
+    const sub=AppState.addEventListener("change",state=>{if(state==="active")queueRemoteSync()});
+    const tokenSub=Notifications.addPushTokenListener(()=>queueRemoteSync());
+    return()=>{sub.remove();tokenSub.remove()};
+  },[hydrated,remoteAlerts,favorites,alertKinds,lang,queueRemoteSync]);
+  const changeRemoteAlerts=async(enable:boolean)=>{
+    if(remoteLock.current)return;
+    remoteLock.current=true;setRemoteBusy(true);
     try{
-      const result=await sendRemotePushTest(lang);
-      const message=result==="accepted"?(lang==="tr"?"Expo test bildirimini kabul etti. Bildirim geldiğinde teslimat doğrulanmış olur.":"Expo accepted the test. Delivery is confirmed only when the notification arrives."):result==="permission"?e("permission"):(lang==="tr"?"Test gönderilemedi. Bağlantını ve bildirim izinlerini kontrol et.":"Test could not be sent. Check your connection and notification permissions.");
-      Alert.alert("MatchDial",message);
-    }finally{pushTestLock.current=false;setPushTestBusy(false);}
+      await remoteQueue.current.catch(()=>{});
+      if(enable){
+        // Persist explicit opt-in before registering so an ambiguous network result
+        // still leaves an accessible opt-out, never a hidden server subscription.
+        await AsyncStorage.setItem(KEY_REMOTE_ALERTS,"true");
+        remoteDesired.current=true;setRemoteAlerts(true);
+        const result=await enrollAutomaticPush(pushPrefs.current);
+        setRemoteStatus(result);
+      }else{
+        if(await disableAutomaticPush()){
+          remoteDesired.current=false;setRemoteAlerts(false);setRemoteStatus(null);
+          await AsyncStorage.setItem(KEY_REMOTE_ALERTS,"false");
+        }else setRemoteStatus("unavailable");
+      }
+    }catch{setRemoteStatus("unavailable")}
+    finally{remoteLock.current=false;setRemoteBusy(false);if(remoteDesired.current)queueRemoteSync();}
   };
   const toggleScoreAlerts=async()=>{
     try{
@@ -727,12 +760,16 @@ function MatchDialApp() {
           {settingRow(e("pending"),reminderCount===null?"—":String(reminderCount))}
           <View style={s.divider}/>
           <Pressable accessibilityRole="switch" accessibilityState={{checked:scoreAlerts}} onPress={()=>{void toggleScoreAlerts()}} style={s.disclosure}><Text style={s.body}>{cl("alerts")}</Text>{icon(scoreAlerts?"check":"circle",scoreAlerts?ui.accent:ui.textSecondary)}</Pressable>
-          <Text style={s.caption}>{pl("pushHint")}</Text>
-          {Platform.OS==="ios"&&<View style={s.controls}>
-            <Pressable accessibilityRole="button" accessibilityState={{disabled:pushTestBusy,busy:pushTestBusy}} disabled={pushTestBusy} onPress={()=>void runPushTest()} style={s.disclosure}><Text style={[s.body,s.accent]}>{lang==="tr"?(pushTestBusy?"Test gönderiliyor…":"Uzaktan bildirimi test et"):(pushTestBusy?"Sending test…":"Test remote notification")}</Text>{icon("bell")}</Pressable>
-            <Text style={s.caption}>{lang==="tr"?"Yalnızca bu cihaza bir test bildirimi gönderir. Otomatik uzaktan skor bildirimleri henüz aktif değil.":"Sends a test to this device only. Automatic remote score alerts are not active yet."}</Text>
+          <Text style={s.caption}>{remoteAlerts?(lang==="tr"?"Uzaktan bildirim seçiliyken yerel skor bildirimleri tekrar gönderilmez.":"Local score alerts are suppressed while remote alerts are selected."):pl("pushHint")}</Text>
+          {automaticPushAvailable()&&<View style={s.controls}>
+            <Pressable accessibilityRole="switch" accessibilityState={{checked:remoteAlerts,disabled:remoteBusy,busy:remoteBusy}} disabled={remoteBusy} onPress={()=>{
+              if(remoteAlerts){void changeRemoteAlerts(false);return;}
+              Alert.alert(lang==="tr"?"Uzaktan maç bildirimleri":"Remote match alerts",lang==="tr"?"Bildirim adresin, favori takımların, bildirim türlerin ve dil tercihin güvenli sunucuda saklanır. İstediğin zaman kapatabilirsin. Doğrulama için uygulamayı açık tut.":"Your notification address, favorite teams, alert types and language are stored on the notification server. You can turn this off at any time. Keep the app open for verification.",[{text:lang==="tr"?"Vazgeç":"Cancel",style:"cancel"},{text:lang==="tr"?"Etkinleştir":"Enable",onPress:()=>void changeRemoteAlerts(true)}]);
+            }} style={s.disclosure}><Text style={s.body}>{lang==="tr"?"Uygulama kapalıyken maç bildirimleri":"Match alerts when app is closed"}</Text>{icon(remoteAlerts?"check":"circle",remoteAlerts?ui.accent:ui.textSecondary)}</Pressable>
+            <Text style={s.caption}>{remoteBusy?(lang==="tr"?"Bağlantı doğrulanıyor; uygulamayı açık tut.":"Verifying connection; keep the app open."):remoteStatus==="active"?(lang==="tr"?"Etkin · skor kaynağına bağlı, yaklaşık 15 dakika gecikebilir.":"Active · source-dependent updates, may take about 15 minutes."):remoteStatus==="permission"?(lang==="tr"?"Bildirim izni kapalı.":"Notification permission is off."):remoteStatus==="registration"?(lang==="tr"?"Bağlantı yeniden doğrulanmalı.":"Connection needs verification."):remoteStatus==="unavailable"?(lang==="tr"?"Sunucu işlemi doğrulanamadı. Son kayıtlı tercihler geçerli olabilir.":"Could not confirm server operation. Last saved preferences may still apply."):(lang==="tr"?"Favori takımların için doğrulanmış maç ve skor güncellemeleri.":"Verified match and score updates for favorite teams.")}</Text>
+            {remoteAlerts&&!remoteBusy&&remoteStatus!==null&&remoteStatus!=="active"&&<Pressable accessibilityRole="button" onPress={()=>void changeRemoteAlerts(true)} style={s.disclosure}><Text style={[s.body,s.accent]}>{lang==="tr"?"Yeniden doğrula":"Verify again"}</Text>{icon("refresh")}</Pressable>}
           </View>}
-          {scoreAlerts&&<View style={s.controls}><Text style={s.caption}>{pl("alertTypes")}</Text>{ALERT_KINDS.map(kind=><Pressable key={kind} accessibilityRole="checkbox" accessibilityState={{checked:alertKinds.includes(kind)}} onPress={()=>void toggleAlertKind(kind)} style={s.disclosure}><Text style={s.body}>{cl(kind)}</Text>{icon(alertKinds.includes(kind)?"check":"circle",alertKinds.includes(kind)?ui.accent:ui.textSecondary)}</Pressable>)}</View>}
+          {(scoreAlerts||remoteAlerts)&&<View style={s.controls}><Text style={s.caption}>{pl("alertTypes")}</Text>{ALERT_KINDS.map(kind=><Pressable key={kind} accessibilityRole="checkbox" accessibilityState={{checked:alertKinds.includes(kind)}} onPress={()=>void toggleAlertKind(kind)} style={s.disclosure}><Text style={s.body}>{cl(kind)}</Text>{icon(alertKinds.includes(kind)?"check":"circle",alertKinds.includes(kind)?ui.accent:ui.textSecondary)}</Pressable>)}</View>}
         </View>
         <View style={[s.card,s.cardPadding]}>
           <Pressable accessibilityRole="button" accessibilityState={{expanded:watchExpanded}} onPress={()=>setWatchExpanded(v=>!v)} style={s.disclosure}><View style={s.inline}>{icon("watch")}<Text style={s.headline}>{wl("watch")}</Text></View>{icon(watchExpanded?"down":"chevron")}</Pressable>
