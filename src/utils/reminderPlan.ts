@@ -1,6 +1,6 @@
 import type { MatchItem } from "../types/match";
 
-export const REMINDER_OFFSETS = [1440, 60, 15] as const;
+export const REMINDER_OFFSETS = [1440, 60, 15, 0] as const;
 export type ReminderOffset = typeof REMINDER_OFFSETS[number];
 export const REMINDER_PREFIX = "matchdial-reminder:";
 export type ReminderPlanItem = { id:string; match:MatchItem; minutes:ReminderOffset; at:number };
@@ -29,3 +29,4 @@ export function buildReminderPlan(matches:MatchItem[], favorites:string[], offse
   }
   return items.sort((a,b)=>a.at-b.at || a.id.localeCompare(b.id)).slice(0,60);
 }
+

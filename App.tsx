@@ -17,11 +17,14 @@ import {
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Notifications from "expo-notifications";
 import * as Localization from "expo-localization";
 import { StatusBar } from "expo-status-bar";
 import seedMatches from "./data/matches.json";
 import teamContext from "./data/team_context.json";
 import { WidgetStudio } from "./src/components/WidgetStudio";
+import { profileLabel } from "./src/i18n/profileLabels";
+import { ALERT_KINDS, AlertKind, sanitizeAlertKinds, teamUpcoming, teamResults, headToHead, validFixturePayload } from "./src/utils/teamProfile";
 import { centerLabel } from "./src/i18n/centerLabels";
 import { hasScore, isLive, liveWindow, recentFinished, scoreEvents, teamForm, teamStanding, withTeamContext } from "./src/utils/matchCenter";
 import { showForegroundScoreAlerts } from "./src/utils/scoreAlerts";
@@ -50,6 +53,7 @@ const KEY_LANG = "matchdial_lang_v1";
 const KEY_CACHE = "matchdial_cache_v1";
 const KEY_WIDGET_TEAM = "matchdial_widget_team_v1";
 const KEY_REMINDERS = "matchdial_reminders_v1";
+const KEY_ALERT_KINDS = "matchdial_alert_kinds_v1";
 const KEY_SCORE_ALERTS = "matchdial_score_alerts_v1";
 
 const KEY_HOME_PREFS="matchdial_home_preferences_v1";
@@ -214,6 +218,9 @@ function MatchDialApp() {
   const [selectedSnapshot, setSelectedMatch] = useState<MatchItem | null>(null);
   const selectedMatch = selectedSnapshot ? payload.matches.find(m=>m.id===selectedSnapshot.id)??selectedSnapshot:null;
   const [scoreAlerts,setScoreAlerts]=useState(false);
+  const [alertKinds,setAlertKinds]=useState<AlertKind[]>([...ALERT_KINDS]);
+  const [selectedTeam,setSelectedTeam]=useState<TeamInfo|null>(null);
+  const [pendingMatchId,setPendingMatchId]=useState<string|null>(null);
   const [studioExpanded,setStudioExpanded]=useState(false);
   const [watchExpanded,setWatchExpanded]=useState(false);
   const [homeExpanded,setHomeExpanded]=useState(false);
@@ -232,6 +239,7 @@ function MatchDialApp() {
   const reducedTransparency = useReducedTransparency();
   const [languageExpanded, setLanguageExpanded] = useState(false);
   const [formExpanded, setFormExpanded] = useState(false);
+  const [meetingsExpanded,setMeetingsExpanded]=useState(false);
 
   const ui = isDark ? DS.palettes.dark : DS.palettes.light;
   const s = useMemo(() => makeStyles(ui), [ui]);
@@ -239,6 +247,7 @@ function MatchDialApp() {
   const [now, setNow] = useState(Date.now());
   const inFlight = useRef(false);
   const lastFetch = useRef(0);
+  const etag=useRef<string|null>(null);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(timer);
@@ -246,10 +255,31 @@ function MatchDialApp() {
   const d = (key: Parameters<typeof designLabel>[1]) => designLabel(lang, key);
   const e = (key: Parameters<typeof experienceLabel>[1]) => experienceLabel(lang,key);
   const cl = (key: Parameters<typeof centerLabel>[1]) => centerLabel(lang,key);
+  const pl = (key:Parameters<typeof profileLabel>[1])=>profileLabel(lang,key);
   const wl = (key: Parameters<typeof wearLabel>[1]) => wearLabel(lang,key);
   const changeHome=async(next:HomePreferences,changeStart=false)=>{setHomePrefs(next);if(changeStart){setFilter(next.start==="my_team"&&!widgetTeamId?"all":next.start);setSearch("");} try{await AsyncStorage.setItem(KEY_HOME_PREFS,JSON.stringify(next))}catch{}};
   useEffect(()=>{let active=true;const receive=(url:string|null)=>{if(active&&url){const route=shortcutRoute(url);if(route)setPendingRoute(route)}};Linking.getInitialURL().then(receive).catch(()=>{});const sub=Linking.addEventListener("url",event=>receive(event.url));return()=>{active=false;sub.remove()}},[]);
-  const openMatch = (match: MatchItem) => { setFormExpanded(false); setSelectedMatch(match); };
+  const openMatch = (match: MatchItem) => { setSelectedTeam(null); setFormExpanded(false);setMeetingsExpanded(false); setSelectedMatch(match); };
+  useEffect(()=>{
+    let active=true;
+    const handled=new Set<string>();
+    const receive=(r:Notifications.NotificationResponse|null)=>{
+      if(!active||!r||handled.has(r.notification.request.identifier))return;
+      handled.add(r.notification.request.identifier);
+      const id=r.notification.request.content.data?.matchId;
+      if(typeof id==="string"&&id.length>0)setPendingMatchId(id);
+      void Notifications.clearLastNotificationResponseAsync().catch(()=>{});
+    };
+    const sub=Notifications.addNotificationResponseReceivedListener(receive);
+    void Notifications.getLastNotificationResponseAsync().then(receive).catch(()=>{});
+    return()=>{active=false;sub.remove()};
+  },[]);
+  useEffect(()=>{
+    if(!hydrated||!pendingMatchId)return;
+    const match=payload.matches.find(m=>m.id===pendingMatchId);
+    if(match){setSelectedTeam(null);setFormExpanded(false);setMeetingsExpanded(false);setSelectedMatch(match);setTab("matches");setPendingMatchId(null);}
+    else if(!refreshing){setPendingMatchId(null);setTab("matches");}
+  },[hydrated,pendingMatchId,payload,refreshing]);
 
   const loadRemote = useCallback(async () => {
     if (inFlight.current) return;
@@ -260,10 +290,12 @@ function MatchDialApp() {
     setRefreshing(true);
     setSyncError(false);
     try {
-      const res = await fetch(REMOTE_URL, { headers: { Accept: "application/json", "Cache-Control": "no-cache" }, signal: controller.signal });
+      const res = await fetch(REMOTE_URL, { headers: { Accept: "application/json", "Cache-Control": "no-cache", ...(etag.current?{"If-None-Match":etag.current}:{}) }, signal: controller.signal });
+      if(res.status===304)return;
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as MatchesPayload;
-      if (Array.isArray(json.matches) && Number.isFinite(Date.parse(json.updatedAt))) {
+      if (validFixturePayload(json)) {
+        etag.current=res.headers.get("ETag");
         setPayload(current => Date.parse(json.updatedAt) >= Date.parse(current.updatedAt) ? withTeamContext(json,teamContext as Parameters<typeof withTeamContext>[1]) : current);
         const cache = await AsyncStorage.getItem(KEY_CACHE).catch(() => null);
         let cachedTime = 0;
@@ -284,7 +316,7 @@ function MatchDialApp() {
   useEffect(() => {
     (async () => {
       try {
-        const [f, th, l, cache, wt, reminders, alerts, home] = await Promise.all([
+        const [f, th, l, cache, wt, reminders, alerts, home, kinds] = await Promise.all([
           AsyncStorage.getItem(KEY_FAVS),
           AsyncStorage.getItem(KEY_THEME),
           AsyncStorage.getItem(KEY_LANG),
@@ -293,8 +325,10 @@ function MatchDialApp() {
           AsyncStorage.getItem(KEY_REMINDERS),
           AsyncStorage.getItem(KEY_SCORE_ALERTS),
           AsyncStorage.getItem(KEY_HOME_PREFS),
+          AsyncStorage.getItem(KEY_ALERT_KINDS),
         ]);
         if (alerts==="true") setScoreAlerts(true);
+        if(kinds){try{setAlertKinds(sanitizeAlertKinds(JSON.parse(kinds)))}catch{}}
         if (reminders) { try { setReminderOffsets(sanitizeOffsets(JSON.parse(reminders))); } catch { /* invalid settings */ } }
         if (f) {
           const parsedFavs = JSON.parse(f);
@@ -306,7 +340,7 @@ function MatchDialApp() {
         if(home){try{const prefs=sanitizeHomePreferences(JSON.parse(home));setHomePrefs(prefs);setFilter(prefs.start==="my_team"&&(!wt||wt==="all")?"all":prefs.start)}catch{}}
         if (cache) {
           const parsedCache = JSON.parse(cache);
-          if (parsedCache && Array.isArray(parsedCache.matches) && Date.parse(parsedCache.updatedAt) >= Date.parse((seedMatches as MatchesPayload).updatedAt)) setPayload(withTeamContext(parsedCache,teamContext as Parameters<typeof withTeamContext>[1]));
+          if (validFixturePayload(parsedCache) && Date.parse(parsedCache.updatedAt) >= Date.parse((seedMatches as MatchesPayload).updatedAt)) setPayload(withTeamContext(parsedCache,teamContext as Parameters<typeof withTeamContext>[1]));
         }
       } catch {
         // Keep bundled seed matches
@@ -335,9 +369,9 @@ function MatchDialApp() {
     if(!hydrated||!scoreAlerts||AppState.currentState!=="active"){previousScoreFeed.current=null;return;}
     const previous=previousScoreFeed.current;previousScoreFeed.current=payload;
     if(previous&&previous!==payload&&Date.parse(payload.updatedAt)>Date.parse(previous.updatedAt)){
-      void showForegroundScoreAlerts(scoreEvents(previous.matches,payload.matches,favorites,Date.now()),lang).catch(()=>{});
+      void showForegroundScoreAlerts(scoreEvents(previous.matches,payload.matches,favorites,Date.now()).filter(event=>alertKinds.includes(event.kind)),lang).catch(()=>{});
     }
-  },[hydrated,scoreAlerts,payload,favorites,lang]);
+  },[hydrated,scoreAlerts,payload,favorites,lang,alertKinds]);
   const toggleScoreAlerts=async()=>{
     try{
       if(!scoreAlerts&&!(await requestReminderPermission())){Alert.alert(cl("alerts"),e("permission"));return;}
@@ -345,6 +379,11 @@ function MatchDialApp() {
     }catch{Alert.alert(cl("alerts"),e("error"));}
   };
 
+  const toggleAlertKind=async(kind:AlertKind)=>{
+    const next=alertKinds.includes(kind)?alertKinds.filter(k=>k!==kind):sanitizeAlertKinds([...alertKinds,kind]);
+    setAlertKinds(next);
+    try{await AsyncStorage.setItem(KEY_ALERT_KINDS,JSON.stringify(next))}catch{Alert.alert(cl("alerts"),e("error"))}
+  };
   useEffect(()=>{
     if(!hydrated)return;
     let alive=true;
@@ -429,6 +468,9 @@ function MatchDialApp() {
       map.set(m.homeTeam.id, m.homeTeam);
       map.set(m.awayTeam.id, m.awayTeam);
     }
+    for(const row of Object.values(payload.standings??{})){
+      if(row.teamId&&row.name&&!map.has(row.teamId))map.set(row.teamId,{id:row.teamId,name:row.name,shortName:row.name.slice(0,3).toUpperCase(),country:"TR"});
+    }
     return [...map.values()].sort((a, b) => {
       if (a.country === "TR" && b.country !== "TR") return -1;
       if (a.country !== "TR" && b.country === "TR") return 1;
@@ -451,7 +493,7 @@ function MatchDialApp() {
       homePool[0]
     );
   }, [homePool, widgetTeamId, favorites,filter]);
-  useEffect(()=>{if(!hydrated||!pendingRoute)return;setPendingRoute(null);setSearch("");setFormExpanded(false);if(pendingRoute==="standings"){setSelectedMatch(null);setTab("standings");return;}setTab("matches");setFilter(widgetTeamId?"my_team":"all");const next=sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now&&widgetTeamId&&[m.homeTeam.id,m.awayTeam.id].includes(widgetTeamId))??sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now&&[m.homeTeam.id,m.awayTeam.id].some(id=>favorites.includes(id)))??sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now);if(next)setSelectedMatch(next);},[hydrated,pendingRoute,sortedUpcoming,widgetTeamId,favorites,now]);
+  useEffect(()=>{if(!hydrated||!pendingRoute)return;setPendingRoute(null);setSelectedTeam(null);setSearch("");setFormExpanded(false);setMeetingsExpanded(false);if(pendingRoute==="standings"){setSelectedMatch(null);setTab("standings");return;}setTab("matches");setFilter(widgetTeamId?"my_team":"all");const next=sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now&&widgetTeamId&&[m.homeTeam.id,m.awayTeam.id].includes(widgetTeamId))??sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now&&[m.homeTeam.id,m.awayTeam.id].some(id=>favorites.includes(id)))??sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now);if(next)setSelectedMatch(next);},[hydrated,pendingRoute,sortedUpcoming,widgetTeamId,favorites,now]);
 
   const confirmedLive = useMemo(()=>payload.matches.filter(m=>isLive(m,now)),[payload,now]);
   const finishedMatches = useMemo(()=>recentFinished(payload.matches,now),[payload,now]);
@@ -623,6 +665,7 @@ function MatchDialApp() {
         {widgetTeamId&&<Pressable accessibilityRole="button" accessibilityLabel={t(lang,"filter_all")} onPress={()=>selectWidgetTeam(null)} style={s.textButton}><Text style={[s.body,s.accent]}>{t(lang,"filter_all")}</Text></Pressable>}
       </View>
     </View>
+    <Text style={s.caption}>{pl("profileHint")}</Text>
     {searchField(teamSearch,setTeamSearch,t(lang,"search_teams"))}
     {section(d("allTeams"),<Text style={s.caption}>{favorites.length} {t(lang,"filter_favorites")}</Text>)}
   </View>;
@@ -634,8 +677,8 @@ function MatchDialApp() {
       {tab==="teams"&&<FlatList data={teamList} keyExtractor={team=>team.id} ListHeaderComponent={teamsHeader} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} renderItem={({item:team})=>{
         const active=team.id===widgetTeamId,favorite=favorites.includes(team.id);
         return <View style={[s.card,s.teamRow,active&&s.activeBorder]}>
-          <Pressable accessibilityRole="button" accessibilityState={{selected:active}} onPress={()=>selectWidgetTeam(active?null:team.id)} style={[s.inline,s.flex,s.teamSelect]}>
-            {teamMark(team)}<Text style={[s.body,s.flex]} numberOfLines={2}>{team.name}</Text>{active?icon("check",ui.accent):<Text style={s.caption}>{d("select")}</Text>}
+          <Pressable accessibilityRole="button" accessibilityLabel={pl("profile")+": "+team.name} onPress={()=>{setSelectedMatch(null);setSelectedTeam(team)}} style={[s.inline,s.flex,s.teamSelect]}>
+            {teamMark(team)}<Text style={[s.body,s.flex]} numberOfLines={2}>{team.name}</Text>{active&&icon("check",ui.accent)}{icon("chevron")}
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={t(lang,"filter_favorites")+": "+team.name} accessibilityState={{selected:favorite}} onPress={()=>toggleFavorite(team.id)} style={[s.clearButton,favorite&&s.activeControl]}>{icon("star",favorite?ui.accent:ui.textSecondary)}</Pressable>
         </View>;
@@ -663,13 +706,14 @@ function MatchDialApp() {
           <Text style={s.headline}>{e("reminders")}</Text>
           <Text style={s.caption}>{e("reminderHint")}</Text>
           {REMINDER_OFFSETS.map(offset=><Pressable key={offset} accessibilityRole="checkbox" accessibilityState={{checked:reminderOffsets.includes(offset),disabled:reminderBusy}} disabled={reminderBusy} onPress={()=>{void toggleReminder(offset)}} style={[s.settingRow,s.disclosure]}>
-            <View style={s.inline}>{icon("bell")}<Text style={s.body}>{e(offset===1440?"day":offset===60?"hour":"minutes")}</Text></View>
+            <View style={s.inline}>{icon("bell")}<Text style={s.body}>{offset===0?pl("kickoff"):e(offset===1440?"day":offset===60?"hour":"minutes")}</Text></View>
             {icon(reminderOffsets.includes(offset)?"check":"circle",reminderOffsets.includes(offset)?ui.accent:ui.textSecondary)}
           </Pressable>)}
           {settingRow(e("pending"),reminderCount===null?"—":String(reminderCount))}
           <View style={s.divider}/>
           <Pressable accessibilityRole="switch" accessibilityState={{checked:scoreAlerts}} onPress={()=>{void toggleScoreAlerts()}} style={s.disclosure}><Text style={s.body}>{cl("alerts")}</Text>{icon(scoreAlerts?"check":"circle",scoreAlerts?ui.accent:ui.textSecondary)}</Pressable>
-          <Text style={s.caption}>{cl("alertsHint")}</Text>
+          <Text style={s.caption}>{pl("pushHint")}</Text>
+          {scoreAlerts&&<View style={s.controls}><Text style={s.caption}>{pl("alertTypes")}</Text>{ALERT_KINDS.map(kind=><Pressable key={kind} accessibilityRole="checkbox" accessibilityState={{checked:alertKinds.includes(kind)}} onPress={()=>void toggleAlertKind(kind)} style={s.disclosure}><Text style={s.body}>{cl(kind)}</Text>{icon(alertKinds.includes(kind)?"check":"circle",alertKinds.includes(kind)?ui.accent:ui.textSecondary)}</Pressable>)}</View>}
         </View>
         <View style={[s.card,s.cardPadding]}>
           <Pressable accessibilityRole="button" accessibilityState={{expanded:watchExpanded}} onPress={()=>setWatchExpanded(v=>!v)} style={s.disclosure}><View style={s.inline}>{icon("watch")}<Text style={s.headline}>{wl("watch")}</Text></View>{icon(watchExpanded?"down":"chevron")}</Pressable>
@@ -694,9 +738,31 @@ function MatchDialApp() {
           {studioExpanded&&<WidgetStudio palette={ui} lang={lang} matches={sortedUpcoming} teamId={widgetTeamId} dark={isDark} now={now}/>}
           {!studioExpanded&&<Text style={s.caption}>{cl("studioHint")}</Text>}</View>
       </ScrollView>}
-      <Modal visible={!!selectedMatch} transparent animationType="slide" onRequestClose={()=>setSelectedMatch(null)}>
+      <Modal visible={!!selectedTeam||!!selectedMatch} transparent animationType="slide" onRequestClose={()=>{setSelectedTeam(null);setSelectedMatch(null)}}>
         <View style={s.modalBackdrop}>
-          <Pressable accessibilityRole="button" accessibilityLabel={t(lang,"close")} style={s.flex} onPress={()=>setSelectedMatch(null)}/>
+          <Pressable accessibilityRole="button" accessibilityLabel={t(lang,"close")} style={s.flex} onPress={()=>{setSelectedTeam(null);setSelectedMatch(null)}}/>
+          {selectedTeam&&<SafeAreaView edges={["bottom"]} style={[s.sheet,{backgroundColor:ui.surface}]}>
+            {glass(DS.radius.xl)}
+            <ScrollView contentContainerStyle={s.sheetContent} bounces={false}>
+              <View style={s.between}><Text accessibilityRole="header" style={[s.title,s.flex]}>{selectedTeam.name}</Text>{iconButton("close",t(lang,"close"),()=>setSelectedTeam(null))}</View>
+              {teamStanding(payload,selectedTeam.id)&&<View style={[s.card,s.cardPadding]}>
+                {settingRow(cl("standing"),"#"+teamStanding(payload,selectedTeam.id)!.rank+" · "+teamStanding(payload,selectedTeam.id)!.points+" "+cl("points"))}
+                {settingRow(wl("played"),String(teamStanding(payload,selectedTeam.id)!.played))}
+                {payload.contextAsOf&&<Text style={s.caption}>{[payload.contextSource,payload.contextAsOf].filter(Boolean).join(" · ")}</Text>}
+              </View>}
+              <Pressable accessibilityRole="switch" accessibilityState={{checked:favorites.includes(selectedTeam.id)}} onPress={()=>void toggleFavorite(selectedTeam.id)} style={s.disclosure}><View style={s.inline}>{icon("star",favorites.includes(selectedTeam.id)?ui.accent:ui.textSecondary)}<Text style={s.body}>{pl("favorite")}</Text></View>{icon(favorites.includes(selectedTeam.id)?"check":"circle")}</Pressable>
+              <View style={{gap:DS.spacing.xs}}>
+                <Text style={s.headline}>{pl("upcoming")}</Text>
+                {teamUpcoming(payload,selectedTeam.id,now).length?teamUpcoming(payload,selectedTeam.id,now).map(m=><Pressable key={m.id} accessibilityRole="button" onPress={()=>{setTab("matches");openMatch(m)}} style={[s.card,s.cardPadding,s.disclosure]}><View style={s.flex}><Text style={s.body}>{m.homeTeam.name} – {m.awayTeam.name}</Text><Text style={s.caption}>{date(m.kickoffUTC)} · {formatTimeTR(m.kickoffUTC)} · {m.channel}</Text></View>{icon("chevron")}</Pressable>):<Text style={s.caption}>{pl("noUpcoming")}</Text>}
+              </View>
+              <View style={{gap:DS.spacing.xs}}>
+                <Text style={s.headline}>{pl("results")}</Text>
+                {payload.contextAsOf&&<Text style={s.caption}>{pl("source")}: {[payload.contextSource,payload.contextAsOf].filter(Boolean).join(" · ")}</Text>}
+                {teamResults(payload,selectedTeam.id,now).length?teamResults(payload,selectedTeam.id,now).map(r=><View key={r.id} style={[s.card,s.cardPadding,s.between]}><View style={s.flex}><Text style={s.body}>{r.opponent}</Text><Text style={s.caption}>{date(r.kickoffUTC)} · {t(lang,"league_"+r.league)}</Text></View><Text style={[s.headline,r.result==="W"&&s.accent]}>{r.teamScore}–{r.opponentScore}</Text></View>):<Text style={s.caption}>{cl("missing")}</Text>}
+              </View>
+              {primary(widgetTeamId===selectedTeam.id?pl("widgetSelected"):pl("widget"),()=>void selectWidgetTeam(selectedTeam.id),"check",widgetTeamId===selectedTeam.id)}
+            </ScrollView>
+          </SafeAreaView>}
           {selectedMatch&&<SafeAreaView edges={["bottom"]} style={s.sheet}>
             {glass(DS.radius.xl)}
             <ScrollView contentContainerStyle={s.sheetContent} bounces={false} keyboardShouldPersistTaps="handled">
@@ -721,6 +787,12 @@ function MatchDialApp() {
                   })}
                   {payload.contextAsOf&&<Text style={s.caption}>{cl("context")}: {payload.contextSource??""} · {payload.contextAsOf}</Text>}
                 </View>}
+              </View>
+              <View style={{gap:DS.spacing.xs}}>
+                <Pressable accessibilityRole="button" accessibilityState={{expanded:meetingsExpanded}} onPress={()=>setMeetingsExpanded(v=>!v)} style={s.disclosure}><Text style={s.body}>{pl("meetings")}</Text>{icon(meetingsExpanded?"down":"chevron")}</Pressable>
+                {meetingsExpanded&&<View style={{gap:DS.spacing.xs}}>
+                {headToHead(payload,selectedMatch.homeTeam,selectedMatch.awayTeam,Math.min(now,Date.parse(selectedMatch.kickoffUTC)-1)).length?headToHead(payload,selectedMatch.homeTeam,selectedMatch.awayTeam,Math.min(now,Date.parse(selectedMatch.kickoffUTC)-1)).map(r=><View key={r.id} style={s.settingRow}><Text style={[s.caption,s.flex]}>{date(r.kickoffUTC)} · {r.homeAway==="home"?selectedMatch.homeTeam.shortName:selectedMatch.awayTeam.shortName} – {r.homeAway==="home"?selectedMatch.awayTeam.shortName:selectedMatch.homeTeam.shortName}</Text><Text style={s.body}>{r.homeAway==="home"?r.teamScore:r.opponentScore}–{r.homeAway==="home"?r.opponentScore:r.teamScore}</Text></View>):<Text style={s.caption}>{pl("noMeetings")}</Text>}
+                <Text style={s.caption}>{pl("meetingsHint")}</Text></View>}
               </View>
               <Text style={s.caption}>{cl("statsMissing")}</Text>
               <View style={s.divider}/>
@@ -799,3 +871,4 @@ function makeStyles(p:Palette) {
     tabItem:{flex:1,minHeight:size.target+x.xs,justifyContent:"center",alignItems:"center",borderRadius:r.lg,gap:x.xs,paddingVertical:x.xs},
   });
 }
+
