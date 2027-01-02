@@ -17,6 +17,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from official_fixtures import fetch_official, make_match, team_key, fetch_tff_context
+from match_details import parse_summary
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = ROOT / "data" / "matches.json"
@@ -688,6 +689,12 @@ def main() -> int:
     add("Önceki geçerli kayıtlar", existing_matches)
     add("Doğrulanmış resmi fikstür (2027-01-02)", [make_match(row, short_code, apply_channel, overrides) for row in fallback_rows])
     matches = filter_and_dedupe(matches, now)
+    # Keep details across a full refresh only for the same exact fixture identity.
+    prior_details = {m["id"]:m for m in existing_matches if isinstance(m.get("details"),dict)}
+    for m in matches:
+        old=prior_details.get(m["id"])
+        if old and old.get("league")==m.get("league") and old.get("kickoffUTC")==m.get("kickoffUTC") and all(team_key(old[side]["name"])==team_key(m[side]["name"]) for side in ("homeTeam","awayTeam")):
+            m["details"]=old["details"]
     if not matches:
         print("Güncel maç alınamadı; mevcut data/matches.json korundu.", file=sys.stderr)
         return 1
@@ -737,7 +744,7 @@ def refresh_live_only():
     matches = data.get("matches", [])
     def active(m):
         kickoff = _parse_iso(m.get("kickoffUTC") or "")
-        return kickoff is not None and kickoff.tzinfo is not None and m.get("status")!="finished" and now-timedelta(hours=4)<=kickoff<=now+timedelta(minutes=15)
+        return kickoff is not None and kickoff.tzinfo is not None and (m.get("status")!="finished" or (m.get("details") or {}).get("state")!="finished") and now-timedelta(hours=4)<=kickoff<=now+timedelta(minutes=60)
     candidates = [m for m in matches if active(m)]
     if not candidates:
         print("Maç penceresinde aktif fikstür yok; skor sorgusu yapılmadı.")
@@ -745,7 +752,7 @@ def refresh_live_only():
     overrides = load_overrides()
     fresh = []
     api_key = os.environ.get("API_FOOTBALL_KEY", "").strip()
-    if api_key:
+    if api_key and any(m.get("status")!="finished" and _parse_iso(m["kickoffUTC"])<=now+timedelta(minutes=15) for m in candidates):
         date = now.strftime("%Y-%m-%d")
         rows = _api_football_call(f"https://v3.football.api-sports.io/fixtures?date={date}", {"x-apisports-key":api_key,"Accept":"application/json"}, "live-date")
         for league_key,league_id in API_FOOTBALL_LEAGUES.items():
@@ -760,19 +767,32 @@ def refresh_live_only():
         except (urllib.error.URLError,http.client.HTTPException,TimeoutError,OSError,json.JSONDecodeError) as exc:
             print(f"Skor kaynağı erişilemedi ({league}): {exc}",file=sys.stderr)
     changed=0
-    for m in candidates:
+    # Limit extra summary calls per run; never request outside known match windows.
+    summary_budget=12
+    for m in sorted(candidates,key=lambda m:((m.get("details") or {}).get("observedAt",""),m["kickoffUTC"])):
         kickoff=_parse_iso(m["kickoffUTC"])
         def same_fixture(row):
             date=_parse_iso(row.get("kickoffUTC") or "")
-            return (row.get("status") in ("live","finished") and row.get("scoreUpdatedAt") and
-                row.get("league")==m.get("league") and date and date.tzinfo and abs((date-kickoff).total_seconds())<=6*3600 and
+            return (row.get("league")==m.get("league") and date and date.tzinfo and abs((date-kickoff).total_seconds())<=6*3600 and
                 team_key(row["homeTeam"]["name"])==team_key(m["homeTeam"]["name"]) and
                 team_key(row["awayTeam"]["name"])==team_key(m["awayTeam"]["name"]))
-        observed=next((r for r in fresh if same_fixture(r)),None)
-        if observed:
+        observed=next((r for r in fresh if same_fixture(r) and r.get("status") in ("live","finished") and r.get("scoreUpdatedAt")),None)
+        if observed and m.get("status")!="finished":
             for k in ("status","statusLabel","homeScore","awayScore","displayClock","scoreUpdatedAt","scoreSource"):
                 m[k]=observed.get(k)
             changed+=1
+        espn=next((r for r in fresh if same_fixture(r) and re.fullmatch(r"espn-\d{1,20}",r.get("id",""))),None)
+        if espn and summary_budget:
+            summary_budget-=1
+            eid=espn["id"][5:]
+            try:
+                summary=http_get_json(f"https://site.api.espn.com/apis/site/v2/sports/soccer/{ESPN_LEAGUES[m['league']]}/summary?event={eid}",retries=0)
+                details=parse_summary(summary,m,eid,datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+                if details and not ((m.get("details") or {}).get("state")=="finished" and details["state"]!="finished") and not (m.get("status")=="finished" and details["state"]!="finished"):
+                    m["details"]=details;changed+=1
+            except (urllib.error.URLError,http.client.HTTPException,TimeoutError,OSError,json.JSONDecodeError) as exc:
+                print(f"Maç detayları erişilemedi ({m['league']}): {type(exc).__name__}",file=sys.stderr)
+                if isinstance(exc,urllib.error.HTTPError) and exc.code in (401,403,429):summary_budget=0
     if changed:
         data["updatedAt"]=now.strftime("%Y-%m-%dT%H:%M:%SZ")
         DATA_PATH.write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
@@ -781,3 +801,4 @@ def refresh_live_only():
 
 if __name__ == "__main__":
     raise SystemExit(refresh_live_only() if "--live-only" in sys.argv else main())
+
