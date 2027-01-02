@@ -17,6 +17,8 @@ const paths = {
   bell: ["M18 8a6 6 0 0 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9M10 21h4"],
   circle: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z"],
   activity: ["M3 12h4l3-8 4 16 3-8h4"],
+  watch: ["M9 2h6l1 4M9 22h6l1-4","M7 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z","M12 9v3l2 1"],
+  trophy: ["M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4M16 5h4v2a4 4 0 0 1-4 4M12 13v5M8 21h8M9 18h6v3"],
   filter: ["M4 6h16M7 12h10M10 18h4"],
 } as const;
 
