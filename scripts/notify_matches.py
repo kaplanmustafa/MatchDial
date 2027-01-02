@@ -16,6 +16,8 @@ def active_window(payload,now):
 
 def main():
     payload=json.loads(Path("data/matches.json").read_text())
+    # The public file keeps international fixtures separate for legacy clients.
+    payload["matches"] = payload.get("matches",[]) + payload.pop("internationalMatches",[])
     if not active_window(payload,time.time()):
         print("Push worker: no fixture window.")
         return

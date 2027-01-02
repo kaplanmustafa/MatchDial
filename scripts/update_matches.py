@@ -33,12 +33,19 @@ DEFAULT_CHANNELS = {
     "super_cup": ("ATV", True),
 }
 
+INTERNATIONAL_LEAGUES = {"premier_league", "la_liga", "bundesliga", "serie_a", "ligue_1"}
+
 THESPORTSDB_LEAGUES = {
     "super_lig": "4339",
     "champions_league": "4480",
     "europa_league": "4481",
     "conference_league": "5071",
     "turkish_cup": "4960",
+    "premier_league": "4328",
+    "la_liga": "4335",
+    "bundesliga": "4331",
+    "serie_a": "4332",
+    "ligue_1": "4334",
 }
 
 API_FOOTBALL_LEAGUES = {
@@ -53,6 +60,11 @@ ESPN_LEAGUES = {
     "champions_league": "uefa.champions",
     "europa_league": "uefa.europa",
     "conference_league": "uefa.europa.conf",
+    "premier_league": "eng.1",
+    "la_liga": "esp.1",
+    "bundesliga": "ger.1",
+    "serie_a": "ita.1",
+    "ligue_1": "fra.1",
 }
 
 TURKISH_TEAMS_KEYWORDS = (
@@ -101,10 +113,26 @@ def load_existing_data() -> dict:
         return {}
     try:
         data = json.loads(DATA_PATH.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
+        if not isinstance(data, dict): return {}
+        # Internally use a single list; the on-disk legacy list remains compatible.
+        extra = data.pop("internationalMatches", [])
+        if isinstance(extra, list) and isinstance(data.get("matches"), list):
+            data["matches"].extend(row for row in extra if isinstance(row, dict) and row.get("league") in INTERNATIONAL_LEAGUES)
+        return data
     except Exception as exc:
         print(f"Mevcut matches.json okunamadı: {exc}", file=sys.stderr)
         return {}
+
+
+def write_matches(data: dict):
+    # Older iOS versions reject unknown league keys in matches.
+    matches = data.get("matches", [])
+    legacy = [m for m in matches if m.get("league") not in INTERNATIONAL_LEAGUES]
+    international = [m for m in matches if m.get("league") in INTERNATIONAL_LEAGUES]
+    if not legacy:
+        raise ValueError("Legacy fixture snapshot must not be empty")
+    output = {**data, "matches": legacy, "internationalMatches": international}
+    DATA_PATH.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def load_manual_matches(overrides: dict) -> list[dict]:
@@ -256,7 +284,7 @@ def _parse_espn_events(payload: dict, league_key: str, overrides: dict) -> list[
         home_name = (h_team.get("shortDisplayName") or h_team.get("displayName") or "").strip()
         away_name = (a_team.get("shortDisplayName") or a_team.get("displayName") or "").strip()
         kickoff = (ev.get("date") or "").strip()
-        if not (home_name and away_name and kickoff):
+        if not (home_name and away_name and kickoff) or not re.fullmatch(r"\d{1,20}",str(ev.get("id",""))):
             continue
         if kickoff.endswith("Z") and len(kickoff) == 17:
             kickoff = kickoff[:-1] + ":00Z"
@@ -319,7 +347,11 @@ def fetch_espn_fixtures(overrides: dict) -> list[dict]:
     for league_key, slug in ESPN_LEAGUES.items():
         dates_to_check: list[str] = []
         base_url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
-        if league_key == "super_lig":
+        if league_key in INTERNATIONAL_LEAGUES:
+            # One day per request, up to 14 days on the existing no-key provider.
+            # This also covers midweek fixtures and does not assume a weekend schedule.
+            dates_to_check = [(now + timedelta(days=d)).strftime("%Y%m%d") for d in range(14)]
+        elif league_key == "super_lig":
             try:
                 base_payload = http_get_json(base_url)
                 cal = (base_payload.get("leagues") or [{}])[0].get("calendar") or []
@@ -351,7 +383,7 @@ def fetch_espn_fixtures(overrides: dict) -> list[dict]:
         league_matches: list[dict] = []
         for ds in dates_to_check:
             try:
-                payload = http_get_json(f"{base_url}?dates={ds}")
+                payload = http_get_json(f"{base_url}?dates={ds}", retries=0 if league_key in INTERNATIONAL_LEAGUES else 2)
                 league_matches.extend(_parse_espn_events(payload, league_key, overrides))
             except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
                 print(f"ESPN hatası ({league_key}/{ds}): {exc}", file=sys.stderr)
@@ -505,7 +537,7 @@ def fetch_thesportsdb_league(league_key: str, league_id: str, overrides: dict) -
         away_name = (ev.get("strAwayTeam") or "").strip()
         date_str = (ev.get("dateEvent") or "").strip()
         time_str = (ev.get("strTime") or "").strip()[:8]
-        if not (home_name and away_name and date_str and time_str):
+        if not (home_name and away_name and date_str and time_str) or not re.fullmatch(r"\d{1,20}",str(ev.get("idEvent",""))):
             continue
         if len(time_str) == 5:
             time_str = f"{time_str}:00"
@@ -616,8 +648,8 @@ def fetch_api_football(api_key: str, overrides: dict) -> list[dict]:
     return matches
 
 
-def fetch_football_data_cl(api_key: str, overrides: dict) -> list[dict]:
-    url = "https://api.football-data.org/v4/competitions/CL/matches?status=SCHEDULED,TIMED"
+def fetch_football_data_cl(api_key: str, overrides: dict, competition="CL", league="champions_league") -> list[dict]:
+    url = f"https://api.football-data.org/v4/competitions/{competition}/matches?status=SCHEDULED,TIMED"
     payload = http_get_json(url, headers={"X-Auth-Token": api_key, "Accept": "application/json"})
     matches = []
     for raw in (payload.get("matches") or [])[:20]:
@@ -629,9 +661,9 @@ def fetch_football_data_cl(api_key: str, overrides: dict) -> list[dict]:
         if not kickoff:
             continue
         item = {
-            "id": f"fd-cl-{raw.get('id')}",
+            "id": f"fd-{competition.lower()}-{raw.get('id')}",
             "sport": "football",
-            "league": "champions_league",
+            "league": league,
             "matchday": f"MD {raw.get('matchday')}" if raw.get("matchday") else None,
             "homeTeam": {
                 "id": slugify(home_name),
@@ -684,6 +716,14 @@ def main() -> int:
         except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
             print(f"football-data.org hatası: {exc}", file=sys.stderr)
     add("TheSportsDB", fetch_thesportsdb(overrides))
+    if fd_key:
+        for league, code in {"premier_league":"PL","la_liga":"PD","bundesliga":"BL1","serie_a":"SA","ligue_1":"FL1"}.items():
+            if any(m.get("league")==league for m in matches):continue
+            try:
+                add("football-data.org", fetch_football_data_cl(fd_key, overrides, code, league))
+            except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
+                print(f"Ek lig kaynağı erişilemedi ({league}): {type(exc).__name__}", file=sys.stderr)
+                if isinstance(exc,urllib.error.HTTPError) and exc.code in (401,403,429):break
     # Verified snapshot is lower priority than any fresh source. Keep prior upcoming records
     # even when a provider returns a partial feed. Expired entries are removed.
     add("Önceki geçerli kayıtlar", existing_matches)
@@ -695,7 +735,7 @@ def main() -> int:
         old=prior_details.get(m["id"])
         if old and old.get("league")==m.get("league") and old.get("kickoffUTC")==m.get("kickoffUTC") and all(team_key(old[side]["name"])==team_key(m[side]["name"]) for side in ("homeTeam","awayTeam")):
             m["details"]=old["details"]
-    if not matches:
+    if not any(m.get("league") not in INTERNATIONAL_LEAGUES for m in matches):
         print("Güncel maç alınamadı; mevcut data/matches.json korundu.", file=sys.stderr)
         return 1
     source_note = " + ".join(sources)
@@ -730,7 +770,7 @@ def main() -> int:
         "contextAsOf": context_as_of,
         "contextSource": context_source,
     }
-    DATA_PATH.write_text(json.dumps(updated, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_matches(updated)
     print(f"Güncellendi: {len(matches)} gerçek maç ({source_note}).")
     return 0
 
@@ -795,7 +835,7 @@ def refresh_live_only():
                 if isinstance(exc,urllib.error.HTTPError) and exc.code in (401,403,429):summary_budget=0
     if changed:
         data["updatedAt"]=now.strftime("%Y-%m-%dT%H:%M:%SZ")
-        DATA_PATH.write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+        write_matches(data)
     print(f"Doğrulanmış skor güncellemeleri: {changed}")
     return 0
 

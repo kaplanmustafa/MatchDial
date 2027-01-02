@@ -41,7 +41,7 @@ export function validFixturePayload(value:unknown):value is MatchesPayload {
   if(!value||typeof value!=="object")return false;
   const p=value as MatchesPayload;
   const team=(v:TeamInfo)=>!!v&&[v.id,v.name,v.shortName,v.country].every(s=>typeof s==="string")&&!!v.id&&!!v.name;
-  const leagues=["super_lig","champions_league","europa_league","conference_league","turkish_cup","super_cup"];
+  const leagues=["super_lig","champions_league","europa_league","conference_league","turkish_cup","super_cup","premier_league","la_liga","bundesliga","serie_a","ligue_1"];
   if(typeof p.season!=="string"||!Number.isFinite(Date.parse(p.updatedAt))||!Array.isArray(p.matches)||!p.matches.length)return false;
   const records=(v:unknown)=>v!==null&&typeof v==="object"&&!Array.isArray(v);
   if(p.recentResults!==undefined&&(!records(p.recentResults)||!Object.values(p.recentResults).every(rows=>Array.isArray(rows)&&rows.every(r=>r&&typeof r.id==="string"&&typeof r.opponent==="string"&&["home","away"].includes(r.homeAway)&&["W","D","L"].includes(r.result)&&validScore(r.teamScore)&&validScore(r.opponentScore)&&typeof r.league==="string"&&Number.isFinite(Date.parse(r.kickoffUTC))))))return false;
@@ -51,4 +51,17 @@ export function validFixturePayload(value:unknown):value is MatchesPayload {
     if(!m||typeof m.id!=="string"||!m.id||ids.has(m.id)||!team(m.homeTeam)||!team(m.awayTeam)||typeof m.channel!=="string"||!leagues.includes(m.league)||!Number.isFinite(Date.parse(m.kickoffUTC)))return false;
     ids.add(m.id);return true;
   });
+}
+
+// Optional expansion cannot invalidate an otherwise usable legacy snapshot.
+export function mergeInternationalFixtures(payload:MatchesPayload):MatchesPayload {
+  const {internationalMatches,...legacy}=payload;
+  if(!Array.isArray(internationalMatches))return legacy;
+  const allowed=new Set<string>(["premier_league","la_liga","bundesliga","serie_a","ligue_1"]);
+  const ids=new Set(legacy.matches.map(m=>m.id));
+  const added=internationalMatches.filter(m=>{
+    if(!m||!allowed.has(m.league)||ids.has(m.id)||!validFixturePayload({...legacy,matches:[m],recentResults:undefined,standings:undefined}))return false;
+    ids.add(m.id);return true;
+  });
+  return {...legacy,matches:[...legacy.matches,...added]};
 }

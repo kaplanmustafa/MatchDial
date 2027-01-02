@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterFixtures, upcomingFixtures, istanbulDay } from "../src/utils/fixtures.ts";
+import { filterFixtures, upcomingFixtures, istanbulDay, calendarDays, calendarFixtures, shiftCalendar } from "../src/utils/fixtures.ts";
 
 const now = Date.parse("2027-01-01T20:00:00Z"); // 23:00 in Istanbul
 const team = (id, name = id) => ({ id, name, shortName: id, country: "TR" });
@@ -29,4 +29,14 @@ test("finished, invalid and stale fixtures are excluded; active games can remain
   const finished = fixture("done", "2027-01-01T19:00:00Z", { status:"finished" });
   const invalid = fixture("bad", "invalid");
   assert.deepEqual(ids(upcomingFixtures([first,expired,live,finished,invalid],now)), ["live","a"]);
+});
+
+test("week and month calendar handle Istanbul midnight, year rollover and leap years",()=>{
+ assert.equal(calendarDays("2027-01-01","week")[0],"2026-12-28");
+ assert.equal(shiftCalendar("2027-01-01","week",1),"2027-01-04");
+ assert.equal(calendarDays("2028-02-20","month").length,29);
+ assert.equal(shiftCalendar("2027-01-31","month",1),"2027-02-01");
+ assert.deepEqual(ids(calendarFixtures(data,"week","2027-01-01","2027-01-02")),["b"]);
+ assert.deepEqual(ids(calendarFixtures(data,"month","2027-02-01",null)),[]);
+ assert.deepEqual(ids(calendarFixtures(data,"list","2027-02-01",null)),["a","b"]);
 });
