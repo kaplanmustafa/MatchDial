@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 concurrency:
   group: update-match-data
@@ -58,3 +59,7 @@ jobs:
           git add data/matches.json
           git commit -m "chore: update match schedule [skip ci]"
           git push
+      - name: Deliver opted-in match notifications
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: python3 scripts/notify_matches.py
