@@ -22,10 +22,11 @@ import * as Localization from "expo-localization";
 import { StatusBar } from "expo-status-bar";
 import seedMatches from "./data/matches.json";
 import teamContext from "./data/team_context.json";
+import { FixtureCalendar } from "./src/components/FixtureCalendar";
 import { MatchCenterDetails } from "./src/components/MatchCenterDetails";
 import { WidgetStudio } from "./src/components/WidgetStudio";
 import { profileLabel } from "./src/i18n/profileLabels";
-import { ALERT_KINDS, AlertKind, sanitizeAlertKinds, teamUpcoming, teamResults, headToHead, validFixturePayload } from "./src/utils/teamProfile";
+import { ALERT_KINDS, AlertKind, sanitizeAlertKinds, teamUpcoming, teamResults, headToHead, validFixturePayload, mergeInternationalFixtures } from "./src/utils/teamProfile";
 import { centerLabel } from "./src/i18n/centerLabels";
 import { hasScore, isLive, liveWindow, recentFinished, scoreEvents, teamStanding, withTeamContext } from "./src/utils/matchCenter";
 import { automaticPushAvailable, disableAutomaticPush, enrollAutomaticPush, syncAutomaticPush, PushStatus } from "./src/utils/automaticPush";
@@ -46,13 +47,13 @@ import { requestReminderPermission, syncFavoriteReminders } from "./src/utils/re
 import { openMatchCalendar } from "./src/utils/matchCalendar";
 import { activeLiveMatch, canStartLive, liveAvailable, liveRemoteStatus, startLiveMatch, stopLiveMatch, updateLiveMatch } from "./src/utils/liveActivity";
 import { experienceLabel } from "./src/i18n/experienceLabels";
-import { FixtureFilter, filterFixtures, istanbulDay, upcomingFixtures } from "./src/utils/fixtures";
+import { FixtureFilter, filterFixtures, istanbulDay, upcomingFixtures, CalendarMode, calendarFixtures } from "./src/utils/fixtures";
 
 const REMOTE_URL = "https://raw.githubusercontent.com/kaplanmustafa/MatchDial/main/data/matches.json";
 const KEY_FAVS = "matchdial_favs_v1";
 const KEY_THEME = "matchdial_theme_v1";
 const KEY_LANG = "matchdial_lang_v1";
-const KEY_CACHE = "matchdial_cache_v1";
+const KEY_CACHE = "matchdial_cache_v2";
 const KEY_WIDGET_TEAM = "matchdial_widget_team_v1";
 const KEY_REMINDERS = "matchdial_reminders_v1";
 const KEY_ALERT_KINDS = "matchdial_alert_kinds_v1";
@@ -210,8 +211,11 @@ function MatchDialApp() {
   const systemScheme = useColorScheme();
   const [tab, setTab] = useState<Tab>("matches");
   const [filter, setFilter] = useState<Filter>("all");
+  const [calendarMode,setCalendarMode]=useState<CalendarMode>("list");
+  const [calendarAnchor,setCalendarAnchor]=useState(()=>istanbulDay(Date.now()));
+  const [calendarDay,setCalendarDay]=useState<string|null>(null);
   const [search, setSearch] = useState("");
-  const [payload, setPayload] = useState<MatchesPayload>(withTeamContext(seedMatches as MatchesPayload,teamContext as Parameters<typeof withTeamContext>[1]));
+  const [payload, setPayload] = useState<MatchesPayload>(withTeamContext(mergeInternationalFixtures(seedMatches as MatchesPayload),teamContext as Parameters<typeof withTeamContext>[1]));
   const [favorites, setFavorites] = useState<string[]>(["galatasaray", "fenerbahce", "besiktas"]);
   const [widgetTeamId, setWidgetTeamId] = useState<string | null>(null);
   const [themeMode, setThemeMode] = useState<ThemeMode>("dark");
@@ -308,7 +312,7 @@ function MatchDialApp() {
       const json = (await res.json()) as MatchesPayload;
       if (validFixturePayload(json)) {
         etag.current=res.headers.get("ETag");
-        setPayload(current => Date.parse(json.updatedAt) >= Date.parse(current.updatedAt) ? withTeamContext(json,teamContext as Parameters<typeof withTeamContext>[1]) : current);
+        setPayload(current => Date.parse(json.updatedAt) >= Date.parse(current.updatedAt) ? withTeamContext(mergeInternationalFixtures(json),teamContext as Parameters<typeof withTeamContext>[1]) : current);
         const cache = await AsyncStorage.getItem(KEY_CACHE).catch(() => null);
         let cachedTime = 0;
         try { cachedTime = cache ? Date.parse(JSON.parse(cache).updatedAt) || 0 : 0; } catch { /* invalid cache */ }
@@ -354,7 +358,7 @@ function MatchDialApp() {
         if(home){try{const prefs=sanitizeHomePreferences(JSON.parse(home));setHomePrefs(prefs);setFilter(prefs.start==="my_team"&&(!wt||wt==="all")?"all":prefs.start)}catch{}}
         if (cache) {
           const parsedCache = JSON.parse(cache);
-          if (validFixturePayload(parsedCache) && Date.parse(parsedCache.updatedAt) >= Date.parse((seedMatches as MatchesPayload).updatedAt)) setPayload(withTeamContext(parsedCache,teamContext as Parameters<typeof withTeamContext>[1]));
+          if (validFixturePayload(parsedCache) && Date.parse(parsedCache.updatedAt) >= Date.parse((seedMatches as MatchesPayload).updatedAt)) setPayload(withTeamContext(mergeInternationalFixtures(parsedCache),teamContext as Parameters<typeof withTeamContext>[1]));
         }
       } catch {
         // Keep bundled seed matches
@@ -544,17 +548,18 @@ function MatchDialApp() {
       homePool[0]
     );
   }, [homePool, widgetTeamId, favorites,filter]);
-  useEffect(()=>{if(!hydrated||!pendingRoute)return;setPendingRoute(null);setSelectedTeam(null);setSearch("");setFormExpanded(false);setMeetingsExpanded(false);if(pendingRoute==="standings"){setSelectedMatch(null);setTab("standings");return;}setTab("matches");setFilter(widgetTeamId?"my_team":"all");const next=sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now&&widgetTeamId&&[m.homeTeam.id,m.awayTeam.id].includes(widgetTeamId))??sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now&&[m.homeTeam.id,m.awayTeam.id].some(id=>favorites.includes(id)))??sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now);if(next)setSelectedMatch(next);},[hydrated,pendingRoute,sortedUpcoming,widgetTeamId,favorites,now]);
+  useEffect(()=>{if(!hydrated||!pendingRoute)return;setPendingRoute(null);setSelectedTeam(null);setSearch("");setFormExpanded(false);setMeetingsExpanded(false);if(pendingRoute==="standings"){setSelectedMatch(null);setTab("standings");return;}setTab("matches");setCalendarMode("list");setCalendarDay(null);setFilter(widgetTeamId?"my_team":"all");const next=sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now&&widgetTeamId&&[m.homeTeam.id,m.awayTeam.id].includes(widgetTeamId))??sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now&&[m.homeTeam.id,m.awayTeam.id].some(id=>favorites.includes(id)))??sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now);if(next)setSelectedMatch(next);},[hydrated,pendingRoute,sortedUpcoming,widgetTeamId,favorites,now]);
 
   const confirmedLive = useMemo(()=>payload.matches.filter(m=>isLive(m,now)),[payload,now]);
   const finishedMatches = useMemo(()=>recentFinished(payload.matches,now),[payload,now]);
 
-  const showHero = homePrefs.featured && !search.trim() && (filter === "all" || filter === "my_team") && !!heroMatch;
-  const filteredMatches = useMemo(() => filterFixtures(filter==="live"?confirmedLive:filter==="results"?finishedMatches:homePool, {
+  const showHero = calendarMode==="list" && homePrefs.featured && !search.trim() && (filter === "all" || filter === "my_team") && !!heroMatch;
+  const scopeMatches = useMemo(() => filterFixtures(filter==="live"?homeMatches(confirmedLive,homePrefs,filter):filter==="results"?homeMatches(finishedMatches,homePrefs,filter):homePool, {
     filter, selectedTeamId: widgetTeamId, favorites, query: search, now,
     featuredId: showHero ? heroMatch?.id : undefined,
     leagueName: league => t(lang, "league_" + league),
-  }), [homePool, confirmedLive, finishedMatches, filter, widgetTeamId, favorites, search, now, showHero, heroMatch, lang]);
+  }), [homePool, confirmedLive, finishedMatches, filter, widgetTeamId, favorites, search, now, showHero, heroMatch, lang, homePrefs]);
+  const filteredMatches=useMemo(()=>calendarFixtures(scopeMatches,calendarMode,calendarAnchor,calendarDay),[scopeMatches,calendarMode,calendarAnchor,calendarDay]);
 
   const filters: { id: Filter; label: string }[] = [
     ...(widgetTeamId ? [{ id: "my_team" as const, label: d("myTeam") }] : []),
@@ -570,6 +575,11 @@ function MatchDialApp() {
     { id: "champions_league", label: "UCL" },
     { id: "europa_league", label: "UEL" },
     { id: "conference_league", label: "UECL" },
+    {id:"premier_league",label:t(lang,"league_premier_league")},
+    {id:"la_liga",label:t(lang,"league_la_liga")},
+    {id:"bundesliga",label:t(lang,"league_bundesliga")},
+    {id:"serie_a",label:t(lang,"league_serie_a")},
+    {id:"ligue_1",label:t(lang,"league_ligue_1")},
   ];
 
 
@@ -656,7 +666,7 @@ function MatchDialApp() {
       <Text style={s.caption}>{t(lang,"league_"+m.league)}{m.matchday?" · "+m.matchday:""}</Text>
       {matchBoard(m)}
       <View style={s.divider}/>
-      <View style={s.inline}>{icon("tv")}<View style={s.flex}><Text style={s.caption}>{t(lang,"channel")}</Text><Text style={s.body}>{m.channel}</Text></View>{m.isFreeToAir&&<Text style={s.caption}>{t(lang,"free_to_air")}</Text>}</View>
+      <View style={s.inline}>{icon("tv")}<View style={s.flex}><Text style={s.caption}>{t(lang,"channel")}</Text><Text style={s.body}>{m.channel==="Yayın bekleniyor"?t(lang,"channel_unconfirmed"):m.channel}</Text></View>{m.isFreeToAir&&<Text style={s.caption}>{t(lang,"free_to_air")}</Text>}</View>
       {primary(t(lang,"match_detail"),()=>openMatch(m))}
     </View>;
 
@@ -675,11 +685,13 @@ function MatchDialApp() {
       <View style={s.filterShell}>
         {glass(DS.radius.lg)}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
-        {filters.map(f=><Pressable key={f.id} accessibilityRole="button" accessibilityState={{selected:filter===f.id}} onPress={()=>setFilter(f.id)} style={[s.chip,filter===f.id&&s.activeControl]}>
+        {filters.map(f=><Pressable key={f.id} accessibilityRole="button" accessibilityState={{selected:filter===f.id}} onPress={()=>{setFilter(f.id);if(f.id==="today"){setCalendarMode("list");setCalendarDay(null)}}} style={[s.chip,filter===f.id&&s.activeControl]}>
           <Text style={[filter===f.id?s.caption:s.glassCaption,filter===f.id&&s.accent]}>{f.id==="my_team"&&selectedWidgetTeamName?selectedWidgetTeamName:f.label}</Text>
         </Pressable>)}
         </ScrollView>
       </View>
+      <FixtureCalendar palette={ui} lang={lang} mode={calendarMode} anchor={calendarAnchor} day={calendarDay} now={now} matches={scopeMatches} onMode={mode=>{setCalendarMode(mode);setCalendarAnchor(istanbulDay(now));setCalendarDay(null)}} onAnchor={anchor=>{setCalendarAnchor(anchor);setCalendarDay(null)}} onDay={setCalendarDay}/>
+      <Pressable accessibilityRole="button" onPress={()=>{setHomeExpanded(true);setTab("settings")}} style={s.disclosure}><Text style={s.caption}>{t(lang,"followed_leagues")}{homePrefs.leagues.length?" · "+homePrefs.leagues.length:""}</Text>{icon("chevron")}</Pressable>
       {syncError&&<Text accessibilityRole="alert" style={s.caption}>{t(lang,"sync_error")}</Text>}
     </View>
     {section(filter==="live"?cl("live"):filter==="results"?cl("results"):d("fixture"),<Text style={s.caption}>{filteredMatches.length}</Text>)}
@@ -698,7 +710,7 @@ function MatchDialApp() {
         </View>
         <View style={s.matchRight}>
           <Text style={s.rowTime}>{formatTimeTR(m.kickoffUTC)}</Text>
-          <Text style={s.rightCaption} numberOfLines={2}>{shortChannel(m.channel)}</Text>
+          <Text style={s.rightCaption} numberOfLines={2}>{m.channel==="Yayın bekleniyor"?t(lang,"channel_unconfirmed"):shortChannel(m.channel)}</Text>
           {m.isFreeToAir&&<Text style={s.rightCaption}>{t(lang,"free_to_air")}</Text>}
           {isLive(m,now)&&<Text style={[s.rightCaption,s.accent]}>{statusText(m)}</Text>}
           {m.status==="finished"&&<Text style={s.rightCaption}>{t(lang,"finished")}</Text>}
@@ -724,7 +736,7 @@ function MatchDialApp() {
   return <SafeAreaView edges={["top","left","right","bottom"]} style={s.safe}>
       <StatusBar style={isDark?"light":"dark"}/>
       {header}
-      {tab==="matches"&&<FlatList data={filteredMatches} keyExtractor={m=>m.id} renderItem={rowMatch} ListHeaderComponent={matchHeader} ListEmptyComponent={showHero ? null : <View style={s.empty}><Text style={s.caption}>{filter==="live"?cl("noLive"):filter==="results"?cl("noResults"):t(lang,"empty_matches")}</Text>{(filter!=="all"||search.trim())&&<Pressable accessibilityRole="button" onPress={()=>{setFilter("all");setSearch("")}} style={s.textButton}><Text style={[s.body,s.accent]}>{t(lang,"filter_all")}</Text></Pressable>}</View>} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadRemote} tintColor={ui.accent}/>}/>}
+      {tab==="matches"&&<FlatList data={filteredMatches} keyExtractor={m=>m.id} renderItem={rowMatch} ListHeaderComponent={matchHeader} ListEmptyComponent={showHero ? null : <View style={s.empty}><Text style={s.caption}>{filter==="live"?cl("noLive"):filter==="results"?cl("noResults"):t(lang,"empty_matches")}</Text>{(filter!=="all"||search.trim()||calendarMode!=="list")&&<Pressable accessibilityRole="button" onPress={()=>{setFilter("all");setSearch("");setCalendarMode("list");setCalendarDay(null)}} style={s.textButton}><Text style={[s.body,s.accent]}>{t(lang,"filter_all")}</Text></Pressable>}</View>} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadRemote} tintColor={ui.accent}/>}/>}
       {tab==="teams"&&<FlatList data={teamList} keyExtractor={team=>team.id} ListHeaderComponent={teamsHeader} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} renderItem={({item:team})=>{
         const active=team.id===widgetTeamId,favorite=favorites.includes(team.id);
         return <View style={[s.card,s.teamRow,active&&s.activeBorder]}>
@@ -830,7 +842,7 @@ function MatchDialApp() {
               {matchBoard(selectedMatch)}
               <View style={s.divider}/>
               {settingRow(d("date"),date(selectedMatch.kickoffUTC)+" · "+formatTimeTR(selectedMatch.kickoffUTC))}
-              {settingRow(t(lang,"channel"),selectedMatch.channel+(selectedMatch.isFreeToAir?" · "+t(lang,"free_to_air"):""))}
+              {settingRow(t(lang,"channel"),(selectedMatch.channel==="Yayın bekleniyor"?t(lang,"channel_unconfirmed"):selectedMatch.channel)+(selectedMatch.isFreeToAir?" · "+t(lang,"free_to_air"):""))}
               {selectedMatch.stadium&&settingRow(t(lang,"stadium"),selectedMatch.stadium)}
               {selectedMatch.status==="live"&&<Text style={s.caption}>{isLive(selectedMatch,now)&&selectedMatch.scoreUpdatedAt?cl("freshness")+": "+formatTimeTR(selectedMatch.scoreUpdatedAt)+(selectedMatch.scoreSource?" · "+selectedMatch.scoreSource:""):cl("stale")}</Text>}
               <MatchCenterDetails key={selectedMatch.id} match={selectedMatch} payload={payload} now={now} palette={ui} lang={lang}/>

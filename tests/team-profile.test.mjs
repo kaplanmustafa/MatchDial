@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {teamResults,teamUpcoming,headToHead,sanitizeAlertKinds,validFixturePayload} from "../src/utils/teamProfile.ts";
+import {teamResults,teamUpcoming,headToHead,sanitizeAlertKinds,validFixturePayload,mergeInternationalFixtures} from "../src/utils/teamProfile.ts";
 import {buildReminderPlan} from "../src/utils/reminderPlan.ts";
 const now=Date.parse("2027-01-02T10:00:00Z");
 const home={id:"a",name:"Takım A",shortName:"A",country:"TR"},away={id:"b",name:"Takım B",shortName:"B",country:"TR"};
@@ -34,4 +34,13 @@ test("alert preference migration and exact scheduled kickoff",()=>{
  assert.deepEqual(sanitizeAlertKinds(["score","score","unknown"]),["score"]);
  const plan=buildReminderPlan([m],["a"],[0],now);
  assert.equal(plan[0].at,Date.parse(m.kickoffUTC));
+});
+
+test("extra leagues preserve legacy fixture compatibility while ignoring invalid and duplicate rows",()=>{
+ const foreign={...m,id:"pl-1",league:"premier_league"};
+ const raw={...payload,internationalMatches:[foreign,{...foreign,id:"bad",homeTeam:null},m,foreign]};
+ assert.equal(validFixturePayload(raw),true);
+ assert.deepEqual(mergeInternationalFixtures(raw).matches.map(r=>r.id),["first","past","pl-1"]);
+ assert.equal(validFixturePayload(mergeInternationalFixtures(raw)),true);
+ assert.deepEqual(mergeInternationalFixtures(payload).matches,payload.matches);
 });

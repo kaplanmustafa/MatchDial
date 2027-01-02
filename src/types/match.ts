@@ -6,7 +6,12 @@ export type LeagueKey =
   | "europa_league"
   | "conference_league"
   | "turkish_cup"
-  | "super_cup";
+  | "super_cup"
+  | "premier_league"
+  | "la_liga"
+  | "bundesliga"
+  | "serie_a"
+  | "ligue_1";
 
 export interface TeamInfo {
   id: string;
@@ -65,6 +70,7 @@ export interface MatchesPayload {
   season: string;
   sourceNote?: string;
   matches: MatchItem[];
+  internationalMatches?: MatchItem[];
   recentResults?: Record<string, TeamRecentResult[]>;
   standings?: Record<string, TeamStanding>;
   contextAsOf?: string;
