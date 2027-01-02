@@ -34,7 +34,7 @@ import { showForegroundScoreAlerts } from "./src/utils/scoreAlerts";
 import { WatchSetup } from "./src/components/WatchSetup";
 import { StandingsScreen } from "./src/components/StandingsScreen";
 import { wearLabel } from "./src/i18n/wearLabels";
-import { DEFAULT_HOME, HOME_LEAGUES, HOME_SCOPES, HomePreferences, homeMatches, sanitizeHomePreferences, shortcutRoute, activityMatchRoute } from "./src/utils/homePreferences";
+import { DEFAULT_HOME, HOME_LEAGUES, HOME_SCOPES, HomePreferences, sanitizeHomePreferences, shortcutRoute, activityMatchRoute } from "./src/utils/homePreferences";
 import { DS, Palette, ThemeMode } from "./src/theme/designSystem";
 import { Icon, IconName } from "./src/components/Icon";
 import { GlassBackdrop, useReducedTransparency } from "./src/components/GlassBackdrop";
@@ -47,8 +47,11 @@ import { requestReminderPermission, syncFavoriteReminders } from "./src/utils/re
 import { openMatchCalendar } from "./src/utils/matchCalendar";
 import { activeLiveMatch, canStartLive, liveAvailable, liveRemoteStatus, startLiveMatch, stopLiveMatch, updateLiveMatch } from "./src/utils/liveActivity";
 import { experienceLabel } from "./src/i18n/experienceLabels";
-import { FixtureFilter, filterFixtures, istanbulDay, upcomingFixtures, CalendarMode, calendarFixtures } from "./src/utils/fixtures";
-import { ChannelFilter, isDerbyMatch, isHighlightMatch, matchChannelBucket, sanitizeTrackedIds } from "./src/utils/matchHighlights";
+import { filterFixtures, istanbulDay, upcomingFixtures, CalendarMode, calendarFixtures } from "./src/utils/fixtures";
+import { isDerbyMatch, isHighlightMatch, sanitizeTrackedIds } from "./src/utils/matchHighlights";
+import { activeFilterCount, applyMatchFilters, followedLeaguesApply, MATCH_SCOPES, MatchFilters, MatchScope, NO_FILTERS, startView } from "./src/utils/matchFilters";
+import { MatchFilterSheet } from "./src/components/MatchFilterSheet";
+import { filterLabel, FilterLabel } from "./src/i18n/filterLabels";
 
 const REMOTE_URL = "https://raw.githubusercontent.com/kaplanmustafa/MatchDial/main/data/matches.json";
 const KEY_FAVS = "matchdial_favs_v1";
@@ -64,7 +67,6 @@ const KEY_REMOTE_ALERTS = "matchdial_remote_alerts_v1";
 const KEY_HOME_PREFS="matchdial_home_preferences_v1";
 const KEY_TRACKED="matchdial_tracked_matches_v1";
 type Tab = "matches" | "teams" | "standings" | "settings";
-type Filter = FixtureFilter;
 
 function normalizeTR(str: string): string {
   return str
@@ -212,10 +214,10 @@ function MatchDialApp() {
   const insets = useSafeAreaInsets();
   const systemScheme = useColorScheme();
   const [tab, setTab] = useState<Tab>("matches");
-  const [filter, setFilter] = useState<Filter>("all");
-  const [channelFilter, setChannelFilter] = useState<ChannelFilter>("all");
-  const [onlyHighlights, setOnlyHighlights] = useState(false);
-  const [onlyTracked, setOnlyTracked] = useState(false);
+  const [scope, setScope] = useState<MatchScope>("upcoming");
+  const [filters, setFilters] = useState<MatchFilters>(NO_FILTERS);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [trackedIds, setTrackedIds] = useState<string[]>([]);
   const [calendarMode,setCalendarMode]=useState<CalendarMode>("list");
   const [calendarAnchor,setCalendarAnchor]=useState(()=>istanbulDay(Date.now()));
@@ -279,7 +281,12 @@ function MatchDialApp() {
   const cl = (key: Parameters<typeof centerLabel>[1]) => centerLabel(lang,key);
   const pl = (key:Parameters<typeof profileLabel>[1])=>profileLabel(lang,key);
   const wl = (key: Parameters<typeof wearLabel>[1]) => wearLabel(lang,key);
-  const changeHome=async(next:HomePreferences,changeStart=false)=>{setHomePrefs(next);if(changeStart){setFilter(next.start==="my_team"&&!widgetTeamId?"all":next.start);setSearch("");} try{await AsyncStorage.setItem(KEY_HOME_PREFS,JSON.stringify(next))}catch{}};
+  const fl = (key: FilterLabel) => filterLabel(lang,key);
+  const applyStart=(start:HomePreferences["start"],hasTeam:boolean)=>{const view=startView(start,hasTeam);setScope(view.scope);setFilters({...NO_FILTERS,teams:view.teams});};
+  const closeCalendar=()=>{setCalendarMode("list");setCalendarDay(null)};
+  const changeScope=(next:MatchScope)=>{setScope(next);if(next==="today"||next==="live")closeCalendar();};
+  const toggleCalendar=()=>{if(calendarMode!=="list"){closeCalendar();return;}if(scope==="today"||scope==="live")setScope("upcoming");setCalendarMode("week");setCalendarAnchor(istanbulDay(now));setCalendarDay(null);};
+  const changeHome=async(next:HomePreferences,changeStart=false)=>{setHomePrefs(next);if(changeStart){applyStart(next.start,!!widgetTeamId);closeCalendar();setSearch("");} try{await AsyncStorage.setItem(KEY_HOME_PREFS,JSON.stringify(next))}catch{}};
   useEffect(()=>{let active=true;const receive=(url:string|null)=>{if(active&&url){const route=shortcutRoute(url);if(route)setPendingRoute(route);else {const matchId=activityMatchRoute(url);if(matchId)setPendingMatchId(matchId)}}};Linking.getInitialURL().then(receive).catch(()=>{});const sub=Linking.addEventListener("url",event=>receive(event.url));return()=>{active=false;sub.remove()}},[]);
   const openMatch = (match: MatchItem) => { setSelectedTeam(null); setFormExpanded(false);setMeetingsExpanded(false); setSelectedMatch(match); };
   useEffect(()=>{
@@ -362,8 +369,8 @@ function MatchDialApp() {
         }
         if (th === "system" || th === "light" || th === "dark") setThemeMode(th);
         if (l && LANGUAGE_OPTIONS.some((o) => o.code === l)) setLang(l as LanguageCode);
-        if (wt && wt !== "all") { setWidgetTeamId(wt); setFilter("my_team"); }
-        if(home){try{const prefs=sanitizeHomePreferences(JSON.parse(home));setHomePrefs(prefs);setFilter(prefs.start==="my_team"&&(!wt||wt==="all")?"all":prefs.start)}catch{}}
+        if (wt && wt !== "all") { setWidgetTeamId(wt); applyStart("my_team",true); }
+        if(home){try{const prefs=sanitizeHomePreferences(JSON.parse(home));setHomePrefs(prefs);applyStart(prefs.start,!!wt&&wt!=="all")}catch{}}
         if (cache) {
           const parsedCache = JSON.parse(cache);
           if (validFixturePayload(parsedCache) && Date.parse(parsedCache.updatedAt) >= Date.parse((seedMatches as MatchesPayload).updatedAt)) setPayload(withTeamContext(mergeInternationalFixtures(parsedCache),teamContext as Parameters<typeof withTeamContext>[1]));
@@ -516,7 +523,7 @@ function MatchDialApp() {
 
   const selectWidgetTeam = async (id: string | null) => {
     setWidgetTeamId(id);
-    setFilter(id ? "my_team" : "all");
+    applyStart(id ? "my_team" : "all", !!id);
     setSearch("");
     await AsyncStorage.setItem(KEY_WIDGET_TEAM, id ?? "all");
   };
@@ -549,55 +556,43 @@ function MatchDialApp() {
 
   const sortedUpcoming = useMemo(() => upcomingFixtures(payload.matches, now), [payload, now]);
 
-  const homePool = useMemo(()=>homeMatches(sortedUpcoming,homePrefs,filter),[sortedUpcoming,homePrefs,filter]);
+  const filterContext = useMemo(()=>({prefs:homePrefs,teamId:widgetTeamId,favorites,trackedIds}),[homePrefs,widgetTeamId,favorites,trackedIds]);
+  const homePool = useMemo(()=>applyMatchFilters(sortedUpcoming,filters,filterContext),[sortedUpcoming,filters,filterContext]);
   const heroMatch = useMemo(() => {
     if (widgetTeamId) {
       const wt = homePool.find(
         (m) => m.homeTeam.id === widgetTeamId || m.awayTeam.id === widgetTeamId
       );
-      if(wt||filter==="my_team")return wt;
+      if(wt||filters.teams==="my_team")return wt;
     }
     return (
       homePool.find((m) => favorites.includes(m.homeTeam.id) || favorites.includes(m.awayTeam.id)) ??
       homePool[0]
     );
-  }, [homePool, widgetTeamId, favorites,filter]);
-  useEffect(()=>{if(!hydrated||!pendingRoute)return;setPendingRoute(null);setSelectedTeam(null);setSearch("");setFormExpanded(false);setMeetingsExpanded(false);if(pendingRoute==="standings"){setSelectedMatch(null);setTab("standings");return;}setTab("matches");setCalendarMode("list");setCalendarDay(null);setFilter(widgetTeamId?"my_team":"all");const next=sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now&&widgetTeamId&&[m.homeTeam.id,m.awayTeam.id].includes(widgetTeamId))??sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now&&[m.homeTeam.id,m.awayTeam.id].some(id=>favorites.includes(id)))??sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now);if(next)setSelectedMatch(next);},[hydrated,pendingRoute,sortedUpcoming,widgetTeamId,favorites,now]);
+  }, [homePool, widgetTeamId, favorites, filters.teams]);
+  useEffect(()=>{if(!hydrated||!pendingRoute)return;setPendingRoute(null);setSelectedTeam(null);setSearch("");setFormExpanded(false);setMeetingsExpanded(false);if(pendingRoute==="standings"){setSelectedMatch(null);setTab("standings");return;}setTab("matches");setCalendarMode("list");setCalendarDay(null);applyStart(widgetTeamId?"my_team":"all",!!widgetTeamId);const next=sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now&&widgetTeamId&&[m.homeTeam.id,m.awayTeam.id].includes(widgetTeamId))??sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now&&[m.homeTeam.id,m.awayTeam.id].some(id=>favorites.includes(id)))??sortedUpcoming.find(m=>Date.parse(m.kickoffUTC)>now);if(next)setSelectedMatch(next);},[hydrated,pendingRoute,sortedUpcoming,widgetTeamId,favorites,now]);
 
   const confirmedLive = useMemo(()=>payload.matches.filter(m=>isLive(m,now)),[payload,now]);
   const finishedMatches = useMemo(()=>recentFinished(payload.matches,now),[payload,now]);
 
-  const showHero = calendarMode==="list" && homePrefs.featured && !search.trim() && (filter === "all" || filter === "my_team") && !!heroMatch;
-  const scopeMatches = useMemo(() => filterFixtures(filter==="live"?homeMatches(confirmedLive,homePrefs,filter):filter==="results"?homeMatches(finishedMatches,homePrefs,filter):homePool, {
-    filter, selectedTeamId: widgetTeamId, favorites, query: search, now,
+  const filterCount = activeFilterCount(filters);
+  const showHero = scope==="upcoming" && calendarMode==="list" && homePrefs.featured && !search.trim() && filterCount===(filters.teams==="my_team"?1:0) && !!heroMatch;
+  const scopeMatches = useMemo(() => filterFixtures(scope==="live"?applyMatchFilters(confirmedLive,filters,filterContext):scope==="results"?applyMatchFilters(finishedMatches,filters,filterContext):homePool, {
+    filter: scope==="today"?"today":"all", selectedTeamId: widgetTeamId, favorites, query: search, now,
     featuredId: showHero ? heroMatch?.id : undefined,
     leagueName: league => t(lang, "league_" + league),
-  }), [homePool, confirmedLive, finishedMatches, filter, widgetTeamId, favorites, search, now, showHero, heroMatch, lang, homePrefs]);
-  const filteredMatches=useMemo(()=>calendarFixtures(scopeMatches,calendarMode,calendarAnchor,calendarDay),[scopeMatches,calendarMode,calendarAnchor,calendarDay]);
-  const displayMatches=useMemo(()=>filteredMatches.filter(m=>matchChannelBucket(m.channel,channelFilter)&&(!onlyHighlights||isHighlightMatch(m))&&(!onlyTracked||trackedIds.includes(m.id))),[filteredMatches,channelFilter,onlyHighlights,onlyTracked,trackedIds]);
-
-  const filters: { id: Filter; label: string }[] = [
-    ...(widgetTeamId ? [{ id: "my_team" as const, label: d("myTeam") }] : []),
-    { id: "all", label: homePrefs.leagues.length?wl("selectedLeagues"):t(lang, "filter_all") },
-    { id: "today", label: t(lang, "today") },
-    { id:"live", label:cl("live")+(confirmedLive.length?" ("+confirmedLive.length+")":"") },
-    { id:"results", label:cl("results") },
-    { id: "free", label: t(lang, "free_to_air") },
-    { id: "favorites", label: t(lang, "filter_favorites") },
-    { id: "super_cup", label: t(lang, "league_super_cup") },
-    { id: "turkish_cup", label: t(lang, "league_turkish_cup") },
-    { id: "super_lig", label: t(lang, "league_super_lig") },
-    { id: "champions_league", label: "UCL" },
-    { id: "europa_league", label: "UEL" },
-    { id: "conference_league", label: "UECL" },
-    {id:"premier_league",label:t(lang,"league_premier_league")},
-    {id:"la_liga",label:t(lang,"league_la_liga")},
-    {id:"bundesliga",label:t(lang,"league_bundesliga")},
-    {id:"serie_a",label:t(lang,"league_serie_a")},
-    {id:"ligue_1",label:t(lang,"league_ligue_1")},
-  ];
-
-
+  }), [homePool, confirmedLive, finishedMatches, scope, filters, filterContext, widgetTeamId, favorites, search, now, showHero, heroMatch, lang]);
+  const displayMatches=useMemo(()=>calendarFixtures(scopeMatches,calendarMode,calendarAnchor,calendarDay),[scopeMatches,calendarMode,calendarAnchor,calendarDay]);
+  const filterLeagues=useMemo(()=>{const present=new Set(payload.matches.map(m=>m.league));return HOME_LEAGUES.filter(l=>present.has(l)||filters.leagues.includes(l))},[payload,filters.leagues]);
+  const scopeLabel=(id:MatchScope)=>id==="today"?t(lang,"today"):id==="live"?fl("live")+(confirmedLive.length?" ("+confirmedLive.length+")":""):fl(id);
+  const filterSummary=[
+    filters.teams==="my_team"?selectedWidgetTeamName:filters.teams==="favorites"?t(lang,"filter_favorites"):null,
+    ...filters.leagues.map(l=>t(lang,"league_"+l)),
+    filters.channel==="all"?null:{atv:"ATV / A Spor",trt:"TRT / tabii",bein:"beIN Sports"}[filters.channel],
+    filters.free?t(lang,"free_to_air"):null,
+    filters.highlights?fl("highlights"):null,
+    filters.tracked?fl("tracked"):null,
+  ].filter(Boolean).join(" · ");
 
   const date = (iso: string) => {
     const value = new Date(iso);
@@ -669,15 +664,22 @@ function MatchDialApp() {
       {glass(DS.radius.lg)}{icon(name, disabled ? ui.textSecondary : ui.textPrimary)}
     </Pressable>;
 
+  const searchVisible = searchOpen||search!=="";
+  const toolButton = (name: IconName, label: string, active: boolean, action: () => void, count = 0) =>
+    <Pressable accessibilityRole="button" accessibilityLabel={count?label+", "+count:label} accessibilityState={{selected:active}} onPress={action} style={({pressed})=>[s.iconButton,pressed&&s.pressed]}>
+      {glass(DS.radius.lg)}{active&&<View pointerEvents="none" style={[StyleSheet.absoluteFill,s.activeControl,s.toolActive]}/>}{icon(name, active ? ui.accent : ui.textPrimary)}
+      {count>0&&<View pointerEvents="none" style={s.badge}><Text allowFontScaling={false} style={s.badgeText}>{count}</Text></View>}
+    </Pressable>;
+
   const teamMark = (team: TeamInfo, large = false) =>
     <View style={[s.teamMark, large && s.teamMarkLarge]}>
       <Text style={large ? s.markLargeText : s.markText} numberOfLines={1} adjustsFontSizeToFit>{team.shortName||team.name.slice(0,3).toUpperCase()}</Text>
     </View>;
 
-  const searchField = (value: string, change: (v:string)=>void, placeholder:string) =>
+  const searchField = (value: string, change: (v:string)=>void, placeholder:string, autoFocus=false) =>
     <View style={s.search}>
       {glass(DS.radius.lg)}{icon("search",ui.glassText)}
-      <TextInput accessibilityLabel={placeholder} placeholder={placeholder} placeholderTextColor={ui.glassText} value={value} onChangeText={change} style={s.input} autoCorrect={false}/>
+      <TextInput accessibilityLabel={placeholder} placeholder={placeholder} placeholderTextColor={ui.glassText} value={value} onChangeText={change} style={s.input} autoCorrect={false} autoFocus={autoFocus}/>
       {value!=="" && <Pressable accessibilityRole="button" accessibilityLabel={t(lang,"close")} onPress={()=>change("")} style={s.clearButton}>{icon("close")}</Pressable>}
     </View>;
 
@@ -696,58 +698,44 @@ function MatchDialApp() {
       {name && icon(name,ui.onAccent)}<Text style={s.primaryText}>{label}</Text>
     </Pressable>;
 
-  const matchCard = (m:MatchItem) =>
-    <View style={[s.card,s.hero]}>
-      <View style={s.between}><Text style={s.caption}>{d("next")}</Text><Text style={[s.caption,s.accent]}>{countdown(m)}</Text></View>
-      <Text style={s.caption}>{t(lang,"league_"+m.league)}{m.matchday?" · "+m.matchday:""}</Text>
+  const matchCard = (m:MatchItem) => {
+    const channel=m.channel==="Yayın bekleniyor"?t(lang,"channel_unconfirmed"):m.channel;
+    return <Pressable accessibilityRole="button" accessibilityLabel={[d("next"),m.homeTeam.name+" – "+m.awayTeam.name,score(m)?m.homeScore+" – "+m.awayScore:date(m.kickoffUTC)+" "+formatTimeTR(m.kickoffUTC),countdown(m),channel].join(", ")} accessibilityHint={t(lang,"match_detail")} onPress={()=>openMatch(m)} style={({pressed})=>[s.card,s.hero,pressed&&s.pressed]}>
+      <View style={s.between}><Text style={[s.caption,s.flex]} numberOfLines={1}>{d("next")} · {t(lang,"league_"+m.league)}</Text><Text style={[s.caption,s.accent]}>{countdown(m)}</Text></View>
       {matchBoard(m)}
-      <View style={s.divider}/>
-      <View style={s.inline}>{icon("tv")}<View style={s.flex}><Text style={s.caption}>{t(lang,"channel")}</Text><Text style={s.body}>{m.channel==="Yayın bekleniyor"?t(lang,"channel_unconfirmed"):m.channel}</Text></View>{m.isFreeToAir&&<Text style={s.caption}>{t(lang,"free_to_air")}</Text>}</View>
-      {primary(t(lang,"match_detail"),()=>openMatch(m))}
-    </View>;
+      <View style={[s.inline,s.heroChannel]}>{icon("tv")}<Text style={s.caption} numberOfLines={1}>{channel}{m.isFreeToAir?" · "+t(lang,"free_to_air"):""}</Text></View>
+    </Pressable>;
+  };
 
   const section = (title:string,trailing?:React.ReactNode) => <View style={s.between}><Text style={s.headline}>{title}</Text>{trailing}</View>;
   const teamList = allTeams.filter(team=>normalizeTR(team.name+" "+team.shortName).includes(normalizeTR(teamSearch.trim()))).sort((a,b)=>Number(b.id===widgetTeamId)-Number(a.id===widgetTeamId)||Number(favorites.includes(b.id))-Number(favorites.includes(a.id)));
   const currentLanguage = LANGUAGE_OPTIONS.find(opt=>opt.code===lang)?.label??lang;
   const header = <View style={s.header}>
-    <Text accessibilityRole="header" style={[s.title,s.flex]}>{tab==="standings"?wl("standings"):t(lang,"tab_"+tab)}</Text>
-    {tab==="matches"&&iconButton("refresh",t(lang,"refresh_now"),()=>{void loadRemote()},refreshing)}
+    <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[s.title,s.flex]}>{tab==="standings"?wl("standings"):t(lang,"tab_"+tab)}</Text>
+    {tab==="matches"&&<View style={s.inline}>
+      {toolButton("search",fl("search"),searchVisible,()=>{if(searchVisible){setSearch("");setSearchOpen(false)}else setSearchOpen(true)})}
+      {toolButton("calendar",fl("calendar"),calendarMode!=="list",toggleCalendar)}
+      {toolButton("filter",fl("filter"),filterCount>0,()=>setFilterOpen(true),filterCount)}
+    </View>}
   </View>;
 
-  const matchHeader = <View style={s.screenStack}>
-    {showHero&&heroMatch&&matchCard(heroMatch)}
-    <View style={s.controls}>
-      {searchField(search,setSearch,t(lang,"search_matches"))}
-      <View style={s.filterShell}>
-        {glass(DS.radius.lg)}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
-        {filters.map(f=><Pressable key={f.id} accessibilityRole="button" accessibilityState={{selected:filter===f.id}} onPress={()=>{setFilter(f.id);if(f.id==="today"){setCalendarMode("list");setCalendarDay(null)}}} style={[s.chip,filter===f.id&&s.activeControl]}>
-          <Text numberOfLines={1} style={[filter===f.id?s.caption:s.glassCaption,filter===f.id&&s.accent]}>{f.id==="my_team"&&selectedWidgetTeamName?selectedWidgetTeamName:f.label}</Text>
-        </Pressable>)}
-        </ScrollView>
-      </View>
-      <View style={s.filterShell}>
-        {glass(DS.radius.lg)}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
-          {([["all", lang==="tr"?"Tüm kanallar":"All channels"], ["atv", "ATV / A Spor"], ["trt", "TRT / tabii"], ["bein", "beIN Sports"]] as [ChannelFilter, string][]).map(([id, label]) => (
-            <Pressable key={id} accessibilityRole="button" accessibilityState={{selected:channelFilter===id}} onPress={()=>setChannelFilter(id)} style={[s.chip,channelFilter===id&&s.activeControl]}>
-              <Text numberOfLines={1} style={[channelFilter===id?s.caption:s.glassCaption,channelFilter===id&&s.accent]}>{label}</Text>
-            </Pressable>
-          ))}
-          <Pressable accessibilityRole="button" accessibilityState={{selected:onlyHighlights}} onPress={()=>setOnlyHighlights(v=>!v)} style={[s.chip,onlyHighlights&&s.activeControl]}>
-            <Text numberOfLines={1} style={[onlyHighlights?s.caption:s.glassCaption,onlyHighlights&&s.accent]}>{lang==="tr"?"Derbi / Kupa":"Big games"}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityState={{selected:onlyTracked}} onPress={()=>setOnlyTracked(v=>!v)} style={[s.chip,onlyTracked&&s.activeControl]}>
-            <Text numberOfLines={1} style={[onlyTracked?s.caption:s.glassCaption,onlyTracked&&s.accent]}>{(lang==="tr"?"Takip":"Saved")+(trackedIds.length?` (${trackedIds.length})`:"")}</Text>
-          </Pressable>
-        </ScrollView>
-      </View>
-      <FixtureCalendar palette={ui} lang={lang} mode={calendarMode} anchor={calendarAnchor} day={calendarDay} now={now} matches={scopeMatches} onMode={mode=>{setCalendarMode(mode);setCalendarAnchor(istanbulDay(now));setCalendarDay(null)}} onAnchor={anchor=>{setCalendarAnchor(anchor);setCalendarDay(null)}} onDay={setCalendarDay}/>
-      <Pressable accessibilityRole="button" onPress={()=>{setHomeExpanded(true);setTab("settings")}} style={s.disclosure}><Text style={s.caption}>{t(lang,"followed_leagues")}{homePrefs.leagues.length?" · "+homePrefs.leagues.length:""}</Text>{icon("chevron")}</Pressable>
-      {syncError&&<Text accessibilityRole="alert" style={s.caption}>{t(lang,"sync_error")}</Text>}
+  const matchHeader = <View style={s.matchHeader}>
+    <View accessibilityRole="tablist" style={s.segment}>
+      {glass(DS.radius.lg)}
+      {MATCH_SCOPES.map(id=><Pressable key={id} accessibilityRole="tab" accessibilityState={{selected:scope===id}} onPress={()=>changeScope(id)} style={[s.segmentItem,s.scopeItem,scope===id&&s.activeControl]}>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[s.scopeText,scope===id&&s.accent]}>{scopeLabel(id)}</Text>
+      </Pressable>)}
     </View>
-    {section(filter==="live"?cl("live"):filter==="results"?cl("results"):d("fixture"),<Text style={s.caption}>{displayMatches.length}</Text>)}
-    {filter==="live"&&<Text style={s.caption}>{cl("alertsHint")}</Text>}
+    {searchVisible&&searchField(search,setSearch,t(lang,"search_matches"),true)}
+    {filterCount>0&&<View style={s.between}>
+      <Pressable accessibilityRole="button" accessibilityLabel={fl("filter")+": "+filterSummary} onPress={()=>setFilterOpen(true)} style={[s.textButton,s.flex,s.summary]}><Text numberOfLines={1} style={s.body}>{filterSummary}</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={()=>setFilters(NO_FILTERS)} style={s.textButton}><Text style={[s.body,s.accent]}>{fl("clear")}</Text></Pressable>
+    </View>}
+    {calendarMode!=="list"&&<FixtureCalendar palette={ui} lang={lang} mode={calendarMode} anchor={calendarAnchor} day={calendarDay} now={now} matches={scopeMatches} onMode={mode=>{setCalendarMode(mode);setCalendarAnchor(istanbulDay(now));setCalendarDay(null)}} onAnchor={anchor=>{setCalendarAnchor(anchor);setCalendarDay(null)}} onDay={setCalendarDay}/>}
+    {syncError&&<View style={s.between}><Text accessibilityRole="alert" style={[s.caption,s.flex]}>{t(lang,"sync_error")}</Text><Pressable accessibilityRole="button" disabled={refreshing} onPress={()=>{void loadRemote()}} style={s.textButton}><Text style={[s.body,s.accent]}>{t(lang,"refresh_now")}</Text></Pressable></View>}
+    {showHero&&heroMatch&&matchCard(heroMatch)}
+    {section(scope==="live"?cl("live"):scope==="results"?cl("results"):d("fixture"),<Text style={s.caption}>{followedLeaguesApply(filters,homePrefs)?wl("selectedLeagues")+" · ":""}{displayMatches.length}</Text>)}
+    {scope==="live"&&<Text style={s.caption}>{cl("alertsHint")}</Text>}
   </View>;
 
   const rowMatch = ({item:m,index}:{item:MatchItem;index:number}) => {
@@ -788,7 +776,7 @@ function MatchDialApp() {
   return <SafeAreaView edges={["top","left","right","bottom"]} style={s.safe}>
       <StatusBar style={isDark?"light":"dark"}/>
       {header}
-      {tab==="matches"&&<FlatList data={displayMatches} keyExtractor={m=>m.id} renderItem={rowMatch} ListHeaderComponent={matchHeader} ListEmptyComponent={showHero ? null : <View style={s.empty}><Text style={s.caption}>{filter==="live"?cl("noLive"):filter==="results"?cl("noResults"):t(lang,"empty_matches")}</Text>{(filter!=="all"||search.trim()||calendarMode!=="list"||channelFilter!=="all"||onlyHighlights||onlyTracked)&&<Pressable accessibilityRole="button" onPress={()=>{setFilter("all");setSearch("");setCalendarMode("list");setCalendarDay(null);setChannelFilter("all");setOnlyHighlights(false);setOnlyTracked(false)}} style={s.textButton}><Text style={[s.body,s.accent]}>{t(lang,"filter_all")}</Text></Pressable>}</View>} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadRemote} tintColor={ui.accent}/>}/>}
+      {tab==="matches"&&<FlatList data={displayMatches} keyExtractor={m=>m.id} renderItem={rowMatch} ListHeaderComponent={matchHeader} ListEmptyComponent={showHero ? null : <View style={s.empty}><Text style={s.caption}>{scope==="live"?cl("noLive"):scope==="results"?cl("noResults"):t(lang,"empty_matches")}</Text>{filterCount>0?null:(search.trim()||calendarMode!=="list")?<Pressable accessibilityRole="button" onPress={()=>{setSearch("");setSearchOpen(false);closeCalendar()}} style={s.textButton}><Text style={[s.body,s.accent]}>{fl("clear")}</Text></Pressable>:scope!=="upcoming"&&<Pressable accessibilityRole="button" onPress={()=>setScope("upcoming")} style={s.textButton}><Text style={[s.body,s.accent]}>{fl("upcoming")}</Text></Pressable>}</View>} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadRemote} tintColor={ui.accent}/>}/>}
       {tab==="teams"&&<FlatList data={teamList} keyExtractor={team=>team.id} ListHeaderComponent={teamsHeader} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} renderItem={({item:team})=>{
         const active=team.id===widgetTeamId,favorite=favorites.includes(team.id);
         return <View style={[s.card,s.teamRow,active&&s.activeBorder]}>
@@ -861,6 +849,7 @@ function MatchDialApp() {
           {studioExpanded&&<WidgetStudio palette={ui} lang={lang} matches={sortedUpcoming} teamId={widgetTeamId} dark={isDark} now={now}/>}
           {!studioExpanded&&<Text style={s.caption}>{cl("studioHint")}</Text>}</View>
       </ScrollView>}
+      <MatchFilterSheet visible={filterOpen} palette={ui} dark={isDark} reduced={reducedTransparency} lang={lang} filters={filters} leagues={filterLeagues} teamName={widgetTeamId?selectedWidgetTeamName:null} resultCount={displayMatches.length+(showHero?1:0)} followedCount={homePrefs.leagues.length} onChange={setFilters} onFollowedLeagues={()=>{setFilterOpen(false);setHomeExpanded(true);setTab("settings")}} onClose={()=>setFilterOpen(false)}/>
       <Modal visible={!!selectedTeam||!!selectedMatch} transparent animationType="slide" onRequestClose={()=>{setSelectedTeam(null);setSelectedMatch(null)}}>
         <View style={s.modalBackdrop}>
           <Pressable accessibilityRole="button" accessibilityLabel={t(lang,"close")} style={s.flex} onPress={()=>{setSelectedTeam(null);setSelectedMatch(null)}}/>
@@ -960,7 +949,7 @@ function makeStyles(p:Palette) {
     header:{flexDirection:"row",alignItems:"center",gap:x.sm,paddingHorizontal:x.md,paddingVertical:x.sm},
     content:{paddingHorizontal:x.md,paddingBottom:x.xl+x.xl+x.sm},
     screenStack:{gap:x.md},controls:{gap:x.xs},card:{backgroundColor:p.surface,borderWidth:1,borderColor:p.border,borderRadius:r.lg,overflow:"hidden"},
-    cardPadding:{padding:x.sm,gap:x.sm},hero:{padding:x.md,gap:x.sm},
+    cardPadding:{padding:x.sm,gap:x.sm},hero:{padding:x.sm,gap:x.xs},heroChannel:{justifyContent:"center"},matchHeader:{gap:x.sm},
     between:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:x.xs},
     inline:{flexDirection:"row",alignItems:"center",gap:x.xs},
     board:{flexDirection:"row",alignItems:"flex-start",gap:x.xs,paddingVertical:x.xs},
@@ -975,7 +964,9 @@ function makeStyles(p:Palette) {
     input:{...type.body,color:p.textPrimary,flex:1,minHeight:size.target,paddingVertical:x.xs},
     iconButton:{width:size.target,height:size.target,borderRadius:r.lg,alignItems:"center",justifyContent:"center"},
     clearButton:{width:size.target,height:size.target,borderRadius:r.md,alignItems:"center",justifyContent:"center"},
-    filterShell:{borderRadius:r.lg,overflow:"hidden"},chips:{gap:x.xs,paddingHorizontal:x.xs,paddingVertical:x.xs,alignItems:"center"},
+    scopeItem:{minWidth:0,paddingHorizontal:4},scopeText:{...type.body,color:p.glassText,textAlign:"center"},summary:{paddingHorizontal:0},
+    toolActive:{borderRadius:r.lg},badge:{position:"absolute",top:0,right:0,minWidth:18,height:18,borderRadius:9,paddingHorizontal:4,alignItems:"center",justifyContent:"center",backgroundColor:p.accent},
+    badgeText:{...type.caption,color:p.onAccent,fontWeight:"600"},
     chip:{paddingHorizontal:x.sm,minHeight:size.target,justifyContent:"center",alignItems:"center",borderRadius:r.md},
     activeControl:{backgroundColor:p.accentSoft},activeBorder:{borderColor:p.accent},
     dateHeading:{...type.caption,color:p.textSecondary,marginTop:x.md,marginBottom:x.xs},
