@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from official_fixtures import fetch_official, make_match, team_key
+from official_fixtures import fetch_official, make_match, team_key, fetch_tff_context
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = ROOT / "data" / "matches.json"
@@ -202,7 +202,9 @@ def filter_and_dedupe(matches: list[dict], now: datetime | None = None) -> list[
         if prior is not None:
             old = cleaned[prior]
             # A result/live score from another source must not be overwritten by a schedule listing.
-            if old.get("status") == "scheduled" and st in ("live", "finished"):
+            old_observed = _parse_iso(old.get("scoreUpdatedAt") or "")
+            new_observed = _parse_iso(raw.get("scoreUpdatedAt") or "")
+            if st in ("live", "finished") and (old.get("status") == "scheduled" or (new_observed and (not old_observed or new_observed > old_observed) and old.get("status") != "finished")):
                 cleaned[prior] = {**old, **raw, "id":old["id"]}
             continue
         item = dict(raw)
@@ -261,6 +263,8 @@ def _parse_espn_events(payload: dict, league_key: str, overrides: dict) -> list[
         st = ((comp.get("status") or {}).get("type") or {})
         st_state = (st.get("state") or "pre").lower()
         match_status = "live" if st_state == "in" else ("finished" if st_state == "post" else "scheduled")
+        if any(word in str(st.get("name", "")).lower() for word in ("postponed", "canceled", "cancelled", "abandoned")):
+            continue
         display_clock = (comp.get("status") or {}).get("displayClock")
         def _to_int(val):
             try:
@@ -300,6 +304,7 @@ def _parse_espn_events(payload: dict, league_key: str, overrides: dict) -> list[
             "scoreText": score_text,
             "displayClock": live_minute,
             "liveMinute": live_minute,
+            **({"scoreUpdatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "scoreSource": "ESPN"} if match_status in ("live", "finished") else {}),
         }
         results.append(apply_channel(item, overrides))
     return results
@@ -551,49 +556,62 @@ def _api_football_call(url: str, headers: dict, label: str) -> list[dict]:
     return rows
 
 
+def parse_api_football_rows(rows, league_key, overrides):
+    matches = []
+    for row in rows:
+        fix = row.get("fixture") or {}
+        teams = row.get("teams") or {}
+        league = row.get("league") or {}
+        home_name = (teams.get("home") or {}).get("name") or "Home"
+        away_name = (teams.get("away") or {}).get("name") or "Away"
+        kickoff = fix.get("date")
+        if not kickoff:
+            continue
+        state = (fix.get("status") or {}).get("short")
+        if state not in ("NS", "1H", "HT", "2H", "ET", "BT", "P", "LIVE", "FT", "AET", "PEN"):
+            continue
+        status = "finished" if state in ("FT", "AET", "PEN") else "scheduled" if state == "NS" else "live"
+        goals = row.get("goals") or {}
+        elapsed = (fix.get("status") or {}).get("elapsed")
+        item = {
+            "id": f"apifb-{fix.get('id')}",
+            "sport": "football",
+            "league": league_key,
+            "matchday": league.get("round"),
+            "homeTeam": {
+                "id": slugify(home_name),
+                "name": home_name,
+                "shortName": short_code(home_name),
+                "country": "TR" if is_turkish_team(home_name) else "EU",
+            },
+            "awayTeam": {
+                "id": slugify(away_name),
+                "name": away_name,
+                "shortName": short_code(away_name),
+                "country": "TR" if is_turkish_team(away_name) else "EU",
+            },
+            "kickoffUTC": kickoff,
+            "stadium": (fix.get("venue") or {}).get("name"),
+            "status": status,
+            **({"homeScore": goals.get("home"), "awayScore": goals.get("away"), "displayClock": str(elapsed)+"′" if isinstance(elapsed,int) and status=="live" else None, "scoreUpdatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "scoreSource": "API-Football"} if status in ("live","finished") else {}),
+        }
+        matches.append(apply_channel(item, overrides))
+    return matches
+
+
 def fetch_api_football(api_key: str, overrides: dict) -> list[dict]:
     matches = []
     headers = {"x-apisports-key": api_key, "Accept": "application/json"}
     now = datetime.now(timezone.utc)
     season = now.year if now.month >= 7 else now.year - 1
-    date_from = now.strftime("%Y-%m-%d")
+    date_from = (now - timedelta(days=1)).strftime("%Y-%m-%d")
     date_to = (now + timedelta(days=30)).strftime("%Y-%m-%d")
 
     for league_key, league_id in API_FOOTBALL_LEAGUES.items():
         url_next = f"https://v3.football.api-sports.io/fixtures?league={league_id}&season={season}&from={date_from}&to={date_to}"
         rows = _api_football_call(url_next, headers, f"{league_key}/next")
 
-        for row in rows:
-            fix = row.get("fixture") or {}
-            teams = row.get("teams") or {}
-            league = row.get("league") or {}
-            home_name = (teams.get("home") or {}).get("name") or "Home"
-            away_name = (teams.get("away") or {}).get("name") or "Away"
-            kickoff = fix.get("date")
-            if not kickoff:
-                continue
-            item = {
-                "id": f"apifb-{fix.get('id')}",
-                "sport": "football",
-                "league": league_key,
-                "matchday": league.get("round"),
-                "homeTeam": {
-                    "id": slugify(home_name),
-                    "name": home_name,
-                    "shortName": short_code(home_name),
-                    "country": "TR" if is_turkish_team(home_name) else "EU",
-                },
-                "awayTeam": {
-                    "id": slugify(away_name),
-                    "name": away_name,
-                    "shortName": short_code(away_name),
-                    "country": "TR" if is_turkish_team(away_name) else "EU",
-                },
-                "kickoffUTC": kickoff,
-                "stadium": (fix.get("venue") or {}).get("name"),
-                "status": "scheduled",
-            }
-            matches.append(apply_channel(item, overrides))
+        matches.extend(parse_api_football_rows(rows, league_key, overrides))
     return matches
 
 
@@ -678,15 +696,23 @@ def main() -> int:
         print(f"Fikstür kapsamı {league}: {sum(m['league']==league for m in matches)}")
 
     recent_results = fetch_espn_recent_results(overrides)
-    if not recent_results and existing_recent:
-        print(f"Uyarı: Yeni son 5 maç formu alınamadı; mevcut {len(existing_recent)} takım verisi korundu.")
-        recent_results = existing_recent
-
     standings = fetch_espn_standings()
-    if not standings and existing_standings:
-        print(f"Uyarı: Yeni puan durumu alınamadı; mevcut {len(existing_standings)} takım verisi korundu.")
-        standings = existing_standings
-
+    context_source = "ESPN"
+    context_as_of = now.date().isoformat()
+    if not recent_results or not standings:
+        tff_recent, tff_standings = fetch_tff_context(now)
+        recent_results = tff_recent or recent_results
+        standings = tff_standings or standings
+        if tff_recent or tff_standings:
+            context_source = "TFF" if tff_recent and tff_standings else "TFF / ESPN"
+    if not recent_results or not standings:
+        fallback = json.loads((ROOT/"data"/"team_context.json").read_text(encoding="utf-8"))
+        valid = fallback.get("season") == "2026-2027"
+        recent_results = recent_results or existing_recent or (fallback.get("recentResults",{}) if valid else {})
+        standings = standings or existing_standings or (fallback.get("standings",{}) if valid else {})
+        context_source = existing_data.get("contextSource") or fallback.get("source","TFF")
+        context_as_of = existing_data.get("contextAsOf") or fallback.get("asOf")
+    
     updated = {
         "updatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "season": "2026-2027",
@@ -694,11 +720,64 @@ def main() -> int:
         "matches": matches,
         "recentResults": recent_results,
         "standings": standings,
+        "contextAsOf": context_as_of,
+        "contextSource": context_source,
     }
     DATA_PATH.write_text(json.dumps(updated, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Güncellendi: {len(matches)} gerçek maç ({source_note}).")
     return 0
 
 
+def refresh_live_only():
+    """15-minute scheduled score refresh: no network requests outside known match windows.
+    API-Football uses at most one date request per scheduled run; no key is exposed to clients.
+    """
+    now = datetime.now(timezone.utc)
+    data = load_existing_data()
+    matches = data.get("matches", [])
+    def active(m):
+        kickoff = _parse_iso(m.get("kickoffUTC") or "")
+        return kickoff is not None and kickoff.tzinfo is not None and m.get("status")!="finished" and now-timedelta(hours=4)<=kickoff<=now+timedelta(minutes=15)
+    candidates = [m for m in matches if active(m)]
+    if not candidates:
+        print("Maç penceresinde aktif fikstür yok; skor sorgusu yapılmadı.")
+        return 0
+    overrides = load_overrides()
+    fresh = []
+    api_key = os.environ.get("API_FOOTBALL_KEY", "").strip()
+    if api_key:
+        date = now.strftime("%Y-%m-%d")
+        rows = _api_football_call(f"https://v3.football.api-sports.io/fixtures?date={date}", {"x-apisports-key":api_key,"Accept":"application/json"}, "live-date")
+        for league_key,league_id in API_FOOTBALL_LEAGUES.items():
+            fresh.extend(parse_api_football_rows([r for r in rows if (r.get("league") or {}).get("id")==league_id],league_key,overrides))
+    keys = {(m.get("league"),_parse_iso(m["kickoffUTC"]).astimezone(timezone.utc).strftime("%Y%m%d")) for m in candidates}
+    for league, day in sorted(keys):
+        slug = ESPN_LEAGUES.get(league)
+        if not slug:
+            continue
+        try:
+            fresh.extend(_parse_espn_events(http_get_json(f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard?dates={day}",retries=0),league,overrides))
+        except (urllib.error.URLError,http.client.HTTPException,TimeoutError,OSError,json.JSONDecodeError) as exc:
+            print(f"Skor kaynağı erişilemedi ({league}): {exc}",file=sys.stderr)
+    changed=0
+    for m in candidates:
+        kickoff=_parse_iso(m["kickoffUTC"])
+        def same_fixture(row):
+            date=_parse_iso(row.get("kickoffUTC") or "")
+            return (row.get("status") in ("live","finished") and row.get("scoreUpdatedAt") and
+                row.get("league")==m.get("league") and date and date.tzinfo and abs((date-kickoff).total_seconds())<=6*3600 and
+                team_key(row["homeTeam"]["name"])==team_key(m["homeTeam"]["name"]) and
+                team_key(row["awayTeam"]["name"])==team_key(m["awayTeam"]["name"]))
+        observed=next((r for r in fresh if same_fixture(r)),None)
+        if observed:
+            for k in ("status","statusLabel","homeScore","awayScore","displayClock","scoreUpdatedAt","scoreSource"):
+                m[k]=observed.get(k)
+            changed+=1
+    if changed:
+        data["updatedAt"]=now.strftime("%Y-%m-%dT%H:%M:%SZ")
+        DATA_PATH.write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    print(f"Doğrulanmış skor güncellemeleri: {changed}")
+    return 0
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(refresh_live_only() if "--live-only" in sys.argv else main())

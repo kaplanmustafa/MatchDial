@@ -147,3 +147,73 @@ def make_match(row, short_code, apply_channel, overrides):
     def team(name, key):
         return {"id":key,"name":TR_TEAMS.get(key,name),"shortName":short_code(TR_TEAMS.get(key,name)),"country":"TR" if key in TR_TEAMS else "EU"}
     return apply_channel({"id":f"official-{row['league']}-{row['round']}-{h}-{a}","sport":"football","league":row["league"],"matchday":f"Hafta {row['round']}","homeTeam":team(row["home"],h),"awayTeam":team(row["away"],a),"kickoffUTC":utc.strftime("%Y-%m-%dT%H:%M:%SZ"),"status":"scheduled","stadium":None},overrides)
+
+def parse_tff_standings(html):
+    """Accept a complete official overall table only, never a partial/mixed table."""
+    text = " ".join(visible(html).split())
+    header = re.search(r"\bO\s+G\s+B\s+M\s+A\s+Y\s+AV\s+P\b", text)
+    if not header:
+        return {}
+    rows = {}
+    pattern = r"(\d{1,2})\s*\.\s*([^\d]{2,100}?)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(-?\d+)\s+(\d+)"
+    for m in re.finditer(pattern, text[header.end():]):
+        rank, name, played, wins, draws, losses, gf, ga, gd, points = m.groups()
+        key = team_key(name)
+        if key not in TR_TEAMS or key in rows:
+            break
+        rank, played, wins, draws, losses, gf, ga, gd, points = map(int, (rank, played, wins, draws, losses, gf, ga, gd, points))
+        if rank != len(rows)+1 or played != wins+draws+losses or gf-ga != gd:
+            return {}
+        rows[key] = dict(teamId=key,name=TR_TEAMS[key],rank=rank,played=played,wins=wins,draws=draws,losses=losses,goalsFor=gf,goalsAgainst=ga,goalDiff=gd,points=points)
+        if len(rows) == len(TR_TEAMS):
+            return rows
+    return {}
+
+def parse_tff_results(html, week, now):
+    text = " ".join(visible(html).split())
+    pattern = r"(\d{2}\.\d{2}\.\d{4})\s+(\d{2}:\d{2})\s+([^\d]{2,100}?)\s+(\d+)\s*-\s*(\d+)\s+([^\d]{2,100}?)\s+Detaylar"
+    results = {}
+    for m in re.finditer(pattern,text,re.I):
+        day, clock, home, hs, aws, away = m.groups()
+        h,a=team_key(home),team_key(away)
+        if h not in TR_TEAMS or a not in TR_TEAMS or h==a:
+            continue
+        try:
+            dt=datetime.strptime(day+" "+clock,"%d.%m.%Y %H:%M").replace(tzinfo=timezone(timedelta(hours=3))).astimezone(timezone.utc)
+        except ValueError:
+            continue
+        # TFF page does not identify live vs final: require a past match day
+        # before using the published score as historical form.
+        if dt+timedelta(hours=6)>now:
+            continue
+        mid=f"tff-{week}-{h}-{a}"
+        results[mid]=(dt,h,a,int(hs),int(aws))
+    return results
+
+def fetch_tff_context(now):
+    try:
+        html=fetch_html(TFF)
+        header=re.search(r"(\d{1,2})\s*\.\s*Hafta", " ".join(visible(html).split()), re.I)
+        if not header:
+            return {}, {}
+        week=int(header.group(1))
+        standings=parse_tff_standings(html)
+        fixtures={}
+        for w in range(max(1,week-6),min(week,34)+1):
+            try:
+                page=html if w==week else fetch_html(f"{TFF}&hafta={w}")
+                fixtures.update(parse_tff_results(page,w,now))
+                if not standings and w>=week-1:
+                    standings=parse_tff_standings(page)
+            except Exception as exc:
+                print(f"TFF sonuç hafta {w}: {exc}")
+        recent={}
+        for mid,(dt,h,a,hs,aws) in fixtures.items():
+            for tid,op,ts,os,venue in [(h,a,hs,aws,"home"),(a,h,aws,hs,"away")]:
+                recent.setdefault(tid,[]).append(dict(id=mid,opponent=TR_TEAMS[op],homeAway=venue,teamScore=ts,opponentScore=os,result="W" if ts>os else "L" if ts<os else "D",kickoffUTC=dt.strftime("%Y-%m-%dT%H:%M:%SZ"),league="super_lig"))
+        # Avoid replacing a complete stored form with a partial connection result.
+        recent={k:sorted(v,key=lambda r:r["kickoffUTC"])[-5:] for k,v in recent.items() if len(v)>=5}
+        return (recent if len(recent)==len(TR_TEAMS) else {}),standings
+    except Exception as exc:
+        print(f"TFF takım verisi: {exc}")
+        return {}, {}

@@ -1,6 +1,6 @@
 {
   "name": "matchdial",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "main": "expo/AppEntry.js",
   "scripts": {
@@ -10,10 +10,11 @@
     "typecheck": "tsc --noEmit",
     "validate:data": "python3 -c \"import json; d=json.load(open('data/matches.json')); assert 'matches' in d and len(d['matches']) > 0; print('OK', len(d['matches']), 'matches')\"",
     "validate:scripts": "python3 -m py_compile scripts/update_matches.py",
-    "check": "npm run typecheck && npm run validate:data && npm run validate:scripts && npm run test:fixtures && npm run test:design && npm run test:reminders",
+    "check": "npm run typecheck && npm run validate:data && npm run validate:scripts && npm run test:fixtures && npm run test:design && npm run test:reminders && npm run test:center",
     "test:fixtures": "node --experimental-strip-types --test tests/fixtures.test.mjs",
     "test:design": "node --experimental-strip-types --test tests/design-system.test.mjs",
-    "test:reminders": "node --experimental-strip-types --test tests/reminders.test.mjs"
+    "test:reminders": "node --experimental-strip-types --test tests/reminders.test.mjs",
+    "test:center": "node --experimental-strip-types --test tests/match-center.test.mjs && python3 -m unittest discover -s tests -p 'test_team_context.py'"
   },
   "dependencies": {
     "@bacons/apple-targets": "^5.0.0",

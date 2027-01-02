@@ -41,6 +41,22 @@ export interface MatchItem {
   homeScore?: number | null;
   awayScore?: number | null;
   displayClock?: string | null;
+  scoreUpdatedAt?: string;
+  scoreSource?: string;
+}
+
+export interface TeamStanding {
+  teamId: string;
+  name: string;
+  rank: number;
+  played: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  points: number;
+  goalsFor?: number;
+  goalsAgainst?: number;
+  goalDiff?: number;
 }
 
 export interface MatchesPayload {
@@ -49,4 +65,7 @@ export interface MatchesPayload {
   sourceNote?: string;
   matches: MatchItem[];
   recentResults?: Record<string, TeamRecentResult[]>;
+  standings?: Record<string, TeamStanding>;
+  contextAsOf?: string;
+  contextSource?: string;
 }

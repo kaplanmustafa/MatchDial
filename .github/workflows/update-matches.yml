@@ -27,7 +27,12 @@ jobs:
         env:
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
           FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
-        run: python3 scripts/update_matches.py
+        run: |
+          if [ "${{ github.event.schedule }}" = "*/15 13-22 * * *" ]; then
+            python3 scripts/update_matches.py --live-only
+          else
+            python3 scripts/update_matches.py
+          fi
       - name: Validate JSON files
         run: |
           python3 - << 'EOF'

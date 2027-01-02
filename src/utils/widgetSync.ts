@@ -1,7 +1,8 @@
 import { Platform } from "react-native";
+import { isLive } from "./matchCenter";
 import { upcomingFixtures } from "./fixtures";
 import { t, LanguageCode } from "../i18n/translations";
-import { MatchesPayload, MatchItem, TeamRecentResult } from "../types/match";
+import { MatchesPayload, MatchItem, TeamRecentResult, TeamStanding } from "../types/match";
 
 export const APP_GROUP_ID = "group.com.kaplanmustafa.matchdial";
 export const WIDGET_STORAGE_KEY = "widget_payload_v1";
@@ -27,6 +28,7 @@ export interface WidgetMatchPayloadItem {
   homeScore?: number | null;
   awayScore?: number | null;
   displayClock?: string | null;
+  scoreUpdatedAt?: string;
 }
 
 export interface WidgetSharedPayload {
@@ -36,6 +38,7 @@ export interface WidgetSharedPayload {
   selectedTeamId?: string | null;
   selectedTeamName?: string | null;
   recentResults?: Record<string, TeamRecentResult[]>;
+  standings?: Record<string,TeamStanding>;
   matches: WidgetMatchPayloadItem[];
 }
 
@@ -113,10 +116,11 @@ export function buildWidgetPayload(
     channel: m.channel,
     isFreeToAir: Boolean(m.isFreeToAir),
     isFavorite: isFavoriteMatch(m, favorites),
-    status: m.status,
-    homeScore: m.homeScore ?? null,
-    awayScore: m.awayScore ?? null,
-    displayClock: m.displayClock ?? null,
+    status: m.status==="live"&&!isLive(m,Date.now())?"scheduled":m.status,
+    homeScore: isLive(m,Date.now())?m.homeScore??null:null,
+    awayScore: isLive(m,Date.now())?m.awayScore??null:null,
+    displayClock: isLive(m,Date.now())?m.displayClock??null:null,
+    scoreUpdatedAt: m.scoreUpdatedAt,
   }));
 
   return {
@@ -126,6 +130,7 @@ export function buildWidgetPayload(
     selectedTeamId,
     selectedTeamName,
     recentResults: payload.recentResults ?? {},
+    standings: payload.standings ?? {},
     matches,
   };
 }
