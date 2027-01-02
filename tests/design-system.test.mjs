@@ -16,10 +16,13 @@ for (const [mode,p] of Object.entries(DS.palettes)) {
     check(p.onAccent,rgb(p.accent),"solid CTA");
     check(p.accent,rgb(p.accentSoft),"active control");
     // Bound the worst case even if the blurred material behind the scrim is black or white.
-    const opacity=parseInt(p.glassScrim.slice(7),16)/255;
+    const opacity=parseInt(p.glassScrimStrong.slice(7),16)/255;
     for(const backing of [0,255]) {
-      const bg=rgb(p.glassScrim).map(x=>x*opacity+backing*(1-opacity));
-      for(const fg of [p.textPrimary,p.textSecondary,p.accent]) check(fg,bg,"glass text");
+      const bg=rgb(p.glassScrimStrong).map(x=>x*opacity+backing*(1-opacity));
+      for(const fg of [p.textPrimary,p.textSecondary,p.accent]) check(fg,bg,"sheet glass text");
+      const a=parseInt(p.glassScrim.slice(7),16)/255;
+      const floating=rgb(p.glassScrim).map(x=>x*a+backing*(1-a));
+      for(const fg of [p.textPrimary,p.glassText]) check(fg,floating,"floating glass text");
     }
   });
 }
@@ -30,3 +33,4 @@ test("shared spacing, typography and touch targets",()=>{
   assert.equal(Object.keys(DS.typography).length,4);
   for(const style of Object.values(DS.typography)) assert.ok(style.lineHeight/style.fontSize>=1.2&&style.lineHeight/style.fontSize<=1.5);
 });
+

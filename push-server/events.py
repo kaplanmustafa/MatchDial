@@ -45,7 +45,9 @@ def observations(payload, now):
         observed = timestamp(m.get("scoreUpdatedAt"))
         pair = score(m)
         if status not in ("live","finished") or m.get("scoreSource") not in SOURCES or observed is None or not now-1200 <= observed <= now+60 or kickoff>now+60 or pair is None: continue
-        result[mid] = dict(status=status, observed=observed, kickoff=kickoff, teams=[h["id"],a["id"]], names=names, score=pair)
+        clock=m.get("displayClock")
+        if not isinstance(clock,str) or not re.fullmatch(r"(?:[0-9]{1,3}(?:\+[0-9]{1,2})?[′']?|HT|ET|PEN)",clock):clock=None
+        result[mid] = dict(status=status, observed=observed, kickoff=kickoff, teams=[h["id"],a["id"]], names=names, score=pair, clock=clock)
     return result
 
 def transition(old, new):

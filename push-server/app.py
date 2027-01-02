@@ -5,6 +5,9 @@ from flask import Flask, request, jsonify
 import jwt
 from jwt import PyJWKClient
 import psycopg
+import httpx
+from concurrent.futures import ThreadPoolExecutor
+import live_activity as la
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from events import observations, transition, message, ident, KINDS
@@ -130,6 +133,68 @@ def remove():
         c.execute("DELETE FROM installations WHERE auth_hash=%s",(ah,))
     return jsonify(active=False)
 
+@app.put("/v1/live-activity")
+def register_live():
+    ah=bearer_hash();d=body()
+    aid,mid,token=d.get("activityId"),d.get("matchId"),d.get("token")
+    if not ident(aid) or not ident(mid) or not isinstance(token,str) or not la.TOKEN.fullmatch(token):raise ValueError()
+    if not la.configured():return error("live_push_unavailable",503)
+    with db() as c:
+        if not c.execute("SELECT 1 FROM installations WHERE auth_hash=%s AND expires_at>now()",(ah,)).fetchone():raise PermissionError()
+        # Only the authenticated installation may modify its row.
+        if c.execute("SELECT 1 FROM live_activities WHERE token=%s AND auth_hash<>%s",(token,ah)).fetchone():return error("token_conflict",409)
+        c.execute("""INSERT INTO live_activities(auth_hash,activity_id,match_id,token,expires_at) VALUES(%s,%s,%s,%s,now()+interval '8 hours')
+            ON CONFLICT(auth_hash) DO UPDATE SET activity_id=excluded.activity_id,match_id=excluded.match_id,
+              token=excluded.token,expires_at=CASE WHEN live_activities.activity_id=excluded.activity_id THEN live_activities.expires_at ELSE excluded.expires_at END,
+              last_observed=CASE WHEN live_activities.token=excluded.token AND live_activities.activity_id=excluded.activity_id THEN live_activities.last_observed ELSE 0 END
+            """,(ah,aid,mid,token))
+    return jsonify(active=True)
+
+@app.delete("/v1/live-activity")
+def remove_live():
+    ah=bearer_hash();d=body()
+    if not ident(d.get("activityId")):raise ValueError()
+    with db() as c:c.execute("DELETE FROM live_activities WHERE auth_hash=%s AND activity_id=%s",(ah,d["activityId"]))
+    return jsonify(active=False)
+
+def dispatch_live(payload,now):
+    if not la.configured():return 0
+    try:states=observations(payload,now)
+    except ValueError:return 0
+    states={mid:state for mid,state in states.items() if la.payload_for(state,"en",now)}
+    with db() as c:
+        c.execute("SELECT pg_advisory_xact_lock(424204)")
+        c.execute("DELETE FROM live_activities WHERE expires_at<now()")
+        rows=c.execute("""SELECT l.*,i.lang FROM live_activities l JOIN installations i USING(auth_hash)
+           WHERE l.expires_at>now() AND i.expires_at>now() AND l.match_id=ANY(%s::text[])
+           AND (l.last_attempt_at IS NULL OR l.last_attempt_at<now()-interval '2 minutes')
+           ORDER BY l.last_attempt_at NULLS FIRST LIMIT 30 FOR UPDATE OF l SKIP LOCKED""",(list(states),)).fetchall()
+        jobs=[]
+        for r in rows:
+            state=states[r["match_id"]]
+            if state["observed"]<=r["last_observed"]:continue
+            message=la.payload_for(state,r["lang"],now)
+            if not message:continue
+            c.execute("UPDATE live_activities SET last_attempt_at=now() WHERE auth_hash=%s AND activity_id=%s",(r["auth_hash"],r["activity_id"]))
+            jobs.append((r,state,message))
+    if not jobs:return 0
+    # Bounded concurrency; never log tokens or key material.
+    with httpx.Client(http2=True,timeout=8.0) as client,ThreadPoolExecutor(max_workers=6) as pool:
+        results=list(pool.map(lambda j:la.send(client,j[0]["token"],j[2]),jobs))
+    accepted=0
+    with db() as c:
+        for (r,state,msg),result in zip(jobs,results):
+            where=(r["auth_hash"],r["activity_id"],r["token"])
+            if result=="accepted":
+                accepted+=1
+                if msg["aps"]["event"]=="end":
+                    c.execute("DELETE FROM live_activities WHERE auth_hash=%s AND activity_id=%s AND token=%s",where)
+                else:
+                    c.execute("UPDATE live_activities SET last_observed=GREATEST(last_observed,%s) WHERE auth_hash=%s AND activity_id=%s AND token=%s",(state["observed"],*where))
+            elif result=="invalid":
+                c.execute("DELETE FROM live_activities WHERE auth_hash=%s AND activity_id=%s AND token=%s",where)
+    return accepted
+
 def authorized_worker():
     raw=request.headers.get("Authorization","")
     if not raw.startswith("Bearer "): raise PermissionError()
@@ -218,7 +283,7 @@ def tick():
     try: queued=enqueue(payload,time.time())
     except ValueError: queued=0
     sent=dispatch();receipts()
-    return jsonify(queued=queued,accepted=sent)
+    return jsonify(queued=queued,accepted=sent,liveAccepted=dispatch_live(payload,time.time()))
 
 if __name__=="__main__":
     init()

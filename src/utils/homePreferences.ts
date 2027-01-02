@@ -16,3 +16,9 @@ export function shortcutRoute(url:string):"next"|"standings"|null{
  const path=url.replace(/\/$/,"");
  return path==="matchdial://next"?"next":path==="matchdial://standings"?"standings":null;
 }
+
+
+export function activityMatchRoute(url:string):string|null {
+  const match=/^matchdial:\/\/match\/([A-Za-z0-9_-]{1,160})\/?$/.exec(url);
+  return match?.[1]??null;
+}
