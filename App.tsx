@@ -26,6 +26,11 @@ import { LANGUAGE_OPTIONS, LanguageCode, t } from "./src/i18n/translations";
 import { MatchesPayload, MatchItem, TeamInfo, TeamRecentResult } from "./src/types/match";
 import { designLabel } from "./src/i18n/designLabels";
 import { syncWidgetData } from "./src/utils/widgetSync";
+import { REMINDER_OFFSETS, ReminderOffset, sanitizeOffsets } from "./src/utils/reminderPlan";
+import { requestReminderPermission, syncFavoriteReminders } from "./src/utils/reminders";
+import { openMatchCalendar } from "./src/utils/matchCalendar";
+import { activeLiveMatch, canStartLive, liveAvailable, startLiveMatch, stopLiveMatch, updateLiveMatch } from "./src/utils/liveActivity";
+import { experienceLabel } from "./src/i18n/experienceLabels";
 import { FixtureFilter, filterFixtures, istanbulDay, upcomingFixtures } from "./src/utils/fixtures";
 
 const REMOTE_URL = "https://raw.githubusercontent.com/kaplanmustafa/MatchDial/main/data/matches.json";
@@ -34,6 +39,7 @@ const KEY_THEME = "matchdial_theme_v1";
 const KEY_LANG = "matchdial_lang_v1";
 const KEY_CACHE = "matchdial_cache_v1";
 const KEY_WIDGET_TEAM = "matchdial_widget_team_v1";
+const KEY_REMINDERS = "matchdial_reminders_v1";
 
 type Tab = "matches" | "teams" | "settings";
 type Filter = FixtureFilter;
@@ -195,6 +201,11 @@ function MatchDialApp() {
   const [syncError, setSyncError] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState<MatchItem | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const [reminderOffsets,setReminderOffsets]=useState<ReminderOffset[]>([]);
+  const [reminderCount,setReminderCount]=useState<number|null>(null);
+  const [reminderBusy,setReminderBusy]=useState(false);
+  const [liveId,setLiveId]=useState<string|null>(null);
+  const [actionBusy,setActionBusy]=useState(false);
 
   const isDark = themeMode === "system" ? systemScheme === "dark" : themeMode === "dark";
   const reducedTransparency = useReducedTransparency();
@@ -212,6 +223,7 @@ function MatchDialApp() {
     return () => clearInterval(timer);
   }, []);
   const d = (key: Parameters<typeof designLabel>[1]) => designLabel(lang, key);
+  const e = (key: Parameters<typeof experienceLabel>[1]) => experienceLabel(lang,key);
   const openMatch = (match: MatchItem) => { setFormExpanded(false); setSelectedMatch(match); };
 
   const loadRemote = useCallback(async () => {
@@ -247,13 +259,15 @@ function MatchDialApp() {
   useEffect(() => {
     (async () => {
       try {
-        const [f, th, l, cache, wt] = await Promise.all([
+        const [f, th, l, cache, wt, reminders] = await Promise.all([
           AsyncStorage.getItem(KEY_FAVS),
           AsyncStorage.getItem(KEY_THEME),
           AsyncStorage.getItem(KEY_LANG),
           AsyncStorage.getItem(KEY_CACHE),
           AsyncStorage.getItem(KEY_WIDGET_TEAM),
+          AsyncStorage.getItem(KEY_REMINDERS),
         ]);
+        if (reminders) { try { setReminderOffsets(sanitizeOffsets(JSON.parse(reminders))); } catch { /* invalid settings */ } }
         if (f) {
           const parsedFavs = JSON.parse(f);
           if (Array.isArray(parsedFavs)) setFavorites(parsedFavs);
@@ -285,6 +299,47 @@ function MatchDialApp() {
     const timer = setInterval(refreshIfDue, 5 * 60000);
     return () => { subscription.remove(); clearInterval(timer); };
   }, [hydrated, loadRemote]);
+
+  useEffect(()=>{
+    if(!hydrated)return;
+    let alive=true;
+    syncFavoriteReminders(payload.matches,favorites,reminderOffsets,lang).then(count=>{if(alive)setReminderCount(count)}).catch(()=>{if(alive)setReminderCount(null)});
+    return ()=>{alive=false};
+  },[hydrated,payload,favorites,reminderOffsets,lang]);
+  useEffect(()=>{
+    if(!hydrated)return;
+    const id=activeLiveMatch();
+    setLiveId(id);
+    const current=payload.matches.find(m=>m.id===id);
+    if(current)void updateLiveMatch(current,payload.updatedAt,lang).then(()=>setLiveId(activeLiveMatch())).catch(()=>{});
+  },[hydrated,payload,lang,now]);
+  const toggleReminder=async(offset:ReminderOffset)=>{
+    if(reminderBusy)return;
+    setReminderBusy(true);
+    try{
+      const next=reminderOffsets.includes(offset)?reminderOffsets.filter(v=>v!==offset):sanitizeOffsets([...reminderOffsets,offset]);
+      if(next.length>0&&!reminderOffsets.includes(offset)&&!(await requestReminderPermission())){
+        Alert.alert(e("reminders"),e("permission"));
+        return;
+      }
+      await AsyncStorage.setItem(KEY_REMINDERS,JSON.stringify(next));
+      setReminderOffsets(next);
+    }catch{Alert.alert(e("reminders"),e("error"))}finally{setReminderBusy(false)}
+  };
+  const calendarAction=async(match:MatchItem)=>{
+    if(actionBusy)return;
+    setActionBusy(true);
+    try{await openMatchCalendar(match)}catch{Alert.alert(e("calendar"),e("error"))}finally{setActionBusy(false)}
+  };
+  const liveAction=async(match:MatchItem)=>{
+    if(actionBusy)return;
+    setActionBusy(true);
+    try{
+      if(activeLiveMatch()===match.id){await stopLiveMatch(match.id)}
+      else {const latest=payload.matches.find(m=>m.id===match.id)??match;await startLiveMatch(latest,payload.updatedAt,lang)}
+      setLiveId(activeLiveMatch());
+    }catch{Alert.alert(e("live"),e("error"))}finally{setActionBusy(false)}
+  };
 
   const selectedWidgetTeamName = useMemo(() => {
     if (!widgetTeamId) return null;
@@ -543,6 +598,15 @@ function MatchDialApp() {
           {(["system","light","dark"] as ThemeMode[]).map(mode=><Pressable key={mode} accessibilityRole="button" accessibilityState={{selected:themeMode===mode}} onPress={()=>changeTheme(mode)} style={[s.segmentItem,themeMode===mode&&s.activeControl]}><Text style={[s.caption,themeMode===mode&&s.accent]}>{t(lang,"theme_"+mode)}</Text></Pressable>)}
           </View>
         </View>
+        <View style={[s.card,s.cardPadding]}>
+          <Text style={s.headline}>{e("reminders")}</Text>
+          <Text style={s.caption}>{e("reminderHint")}</Text>
+          {REMINDER_OFFSETS.map(offset=><Pressable key={offset} accessibilityRole="checkbox" accessibilityState={{checked:reminderOffsets.includes(offset),disabled:reminderBusy}} disabled={reminderBusy} onPress={()=>{void toggleReminder(offset)}} style={[s.settingRow,s.disclosure]}>
+            <View style={s.inline}>{icon("bell")}<Text style={s.body}>{e(offset===1440?"day":offset===60?"hour":"minutes")}</Text></View>
+            {icon(reminderOffsets.includes(offset)?"check":"circle",reminderOffsets.includes(offset)?ui.accent:ui.textSecondary)}
+          </Pressable>)}
+          {settingRow(e("pending"),reminderCount===null?"—":String(reminderCount))}
+        </View>
         <View style={s.card}>
           <Pressable accessibilityRole="button" accessibilityState={{expanded:languageExpanded}} onPress={()=>setLanguageExpanded(v=>!v)} style={s.languageRow}><View style={s.flex}><Text style={s.headline}>{t(lang,"label_language")}</Text><Text style={s.caption}>{currentLanguage}</Text></View>{icon(languageExpanded?"down":"chevron")}</Pressable>
           {languageExpanded&&LANGUAGE_OPTIONS.map((opt)=><Pressable key={opt.code} accessibilityRole="button" accessibilityState={{selected:lang===opt.code}} onPress={()=>{void changeLang(opt.code);setLanguageExpanded(false)}} style={[s.languageRow,s.borderTop]}><Text style={s.body}>{opt.label}</Text>{lang===opt.code&&icon("check",ui.accent)}</Pressable>)}
@@ -572,6 +636,16 @@ function MatchDialApp() {
               {selectedMatch.id===heroMatch?.id&&recentForm.length>0&&<View>
                 <Pressable accessibilityRole="button" accessibilityState={{expanded:formExpanded}} onPress={()=>setFormExpanded(v=>!v)} style={s.disclosure}><Text style={s.body}>{d("recent")}</Text>{icon(formExpanded?"down":"chevron")}</Pressable>
                 {formExpanded&&<View style={s.formRow}>{recentForm.map(r=><View key={r.id} style={s.formCell} accessible accessibilityLabel={r.opponent+" "+r.teamScore+" – "+r.opponentScore}><Text style={s.body}>{r.teamScore}–{r.opponentScore}</Text><Text style={s.centerCaption} numberOfLines={1}>{r.opponent}</Text></View>)}</View>}
+              </View>}
+              <View style={s.divider}/>
+              <Pressable accessibilityRole="button" disabled={actionBusy} onPress={()=>{void calendarAction(selectedMatch)}} style={[s.disclosure,s.inline]}>
+                {icon("calendar")}<Text style={[s.body,s.flex]}>{e("calendar")}</Text>{icon("chevron")}
+              </Pressable>
+              {liveAvailable()&&<View>
+                <Pressable accessibilityRole="button" accessibilityState={{disabled:actionBusy||(!canStartLive(selectedMatch,now)&&liveId!==selectedMatch.id)}} disabled={actionBusy||(!canStartLive(selectedMatch,now)&&liveId!==selectedMatch.id)} onPress={()=>{void liveAction(selectedMatch)}} style={[s.disclosure,s.inline,(!canStartLive(selectedMatch,now)&&liveId!==selectedMatch.id)&&s.disabled]}>
+                  {icon("activity")}<Text style={[s.body,s.flex]}>{e(liveId===selectedMatch.id?"stop":"live")}</Text>{icon("chevron")}
+                </Pressable>
+                <Text style={s.caption}>{e("liveHint")}</Text>
               </View>}
               {primary(d("shareMatch"),()=>{void shareMatch(selectedMatch)}, "share")}
             </ScrollView>

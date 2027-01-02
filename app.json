@@ -1,84 +1,92 @@
-﻿{
-    "expo":  {
-                 "name":  "MatchDial",
-                 "slug":  "matchdial",
-                 "version":  "1.0.0",
-                 "orientation":  "portrait",
-                 "icon":  "./assets/icon.png",
-                 "userInterfaceStyle":  "automatic",
-                 "scheme":  "matchdial",
-                 "splash":  {
-                                "backgroundColor":  "#0D8556",
-                                "resizeMode":  "contain"
-                            },
-                 "ios":  {
-                             "supportsTablet":  false,
-                             "bundleIdentifier":  "com.kaplanmustafa.matchdial",
-                             "infoPlist":  {
-                                               "ITSAppUsesNonExemptEncryption":  false,
-                                               "CFBundleLocalizations":  [
-                                                                             "tr",
-                                                                             "en",
-                                                                             "de",
-                                                                             "fr",
-                                                                             "es",
-                                                                             "it",
-                                                                             "pt-BR",
-                                                                             "nl",
-                                                                             "ar",
-                                                                             "ja"
-                                                                         ]
-                                           },
-                             "entitlements":  {
-                                                  "com.apple.security.application-groups":  [
-                                                                                                "group.com.kaplanmustafa.matchdial"
-                                                                                            ]
-                                              }
-                         },
-                 "android":  {
-                                 "package":  "com.kaplanmustafa.matchdial",
-                                 "adaptiveIcon":  {
-                                                      "foregroundImage":  "./assets/icon.png",
-                                                      "backgroundColor":  "#0D8556"
-                                                  }
-                             },
-                 "plugins":  [
-                                 "expo-localization",
-                                 "@bacons/apple-targets"
-                             ],
-                 "extra":  {
-                               "appGroupId":  "group.com.kaplanmustafa.matchdial",
-                               "remoteMatchesUrl":  "https://raw.githubusercontent.com/kaplanmustafa/MatchDial/main/data/matches.json",
-                               "eas":  {
-                                           "build":  {
-                                                         "experimental":  {
-                                                                              "ios":  {
-                                                                                          "appExtensions":  [
-                                                                                                                {
-                                                                                                                    "bundleIdentifier":  "com.kaplanmustafa.matchdial.widget",
-                                                                                                                    "targetName":  "MatchDialWidget",
-                                                                                                                    "entitlements":  {
-                                                                                                                                         "com.apple.security.application-groups":  [
-                                                                                                                                                                                       "group.com.kaplanmustafa.matchdial"
-                                                                                                                                                                                   ]
-                                                                                                                                     }
-                                                                                                                },
-                                                                                                                {
-                                                                                                                    "bundleIdentifier":  "com.kaplanmustafa.matchdial.widget",
-                                                                                                                    "targetName":  "MatchDialWidget",
-                                                                                                                    "entitlements":  {
-                                                                                                                                         "com.apple.security.application-groups":  [
-                                                                                                                                                                                       "group.com.kaplanmustafa.matchdial"
-                                                                                                                                                                                   ]
-                                                                                                                                     }
-                                                                                                                }
-                                                                                                            ]
-                                                                                      }
-                                                                          }
-                                                     },
-                                           "projectId":  "d2183846-656e-484f-9007-df4d22682bea"
-                                       }
-                           },
-                 "owner":  "carcrumbs-team"
-             }
+{
+  "expo": {
+    "name": "MatchDial",
+    "slug": "matchdial",
+    "version": "1.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "scheme": "matchdial",
+    "splash": {
+      "backgroundColor": "#0D8556",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.kaplanmustafa.matchdial",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleLocalizations": [
+          "tr",
+          "en",
+          "de",
+          "fr",
+          "es",
+          "it",
+          "pt-BR",
+          "nl",
+          "ar",
+          "ja"
+        ],
+        "NSSupportsLiveActivities": true
+      },
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.kaplanmustafa.matchdial"
+        ]
+      }
+    },
+    "android": {
+      "package": "com.kaplanmustafa.matchdial",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#0D8556"
+      }
+    },
+    "plugins": [
+      "expo-localization",
+      "@bacons/apple-targets",
+      "expo-notifications",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "MatchDial can add the matches you select to your calendar."
+        }
+      ]
+    ],
+    "extra": {
+      "appGroupId": "group.com.kaplanmustafa.matchdial",
+      "remoteMatchesUrl": "https://raw.githubusercontent.com/kaplanmustafa/MatchDial/main/data/matches.json",
+      "eas": {
+        "build": {
+          "experimental": {
+            "ios": {
+              "appExtensions": [
+                {
+                  "bundleIdentifier": "com.kaplanmustafa.matchdial.widget",
+                  "targetName": "MatchDialWidget",
+                  "entitlements": {
+                    "com.apple.security.application-groups": [
+                      "group.com.kaplanmustafa.matchdial"
+                    ]
+                  }
+                },
+                {
+                  "bundleIdentifier": "com.kaplanmustafa.matchdial.widget",
+                  "targetName": "MatchDialWidget",
+                  "entitlements": {
+                    "com.apple.security.application-groups": [
+                      "group.com.kaplanmustafa.matchdial"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "projectId": "d2183846-656e-484f-9007-df4d22682bea"
+      }
+    },
+    "owner": "carcrumbs-team"
+  }
 }
