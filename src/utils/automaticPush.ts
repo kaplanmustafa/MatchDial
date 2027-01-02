@@ -19,7 +19,7 @@ async function call(path:string,key:string,method:string,data?:unknown){
     return await fetch(API+path,{method,headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},...(data===undefined?{}:{body:JSON.stringify(data)}),signal:controller.signal});
   }finally{clearTimeout(timeout);}
 }
-async function token(){return (await Notifications.getExpoPushTokenAsync({projectId:PROJECT_ID})).data;}
+async function token(devicePushToken?:Notifications.DevicePushToken){return (await Notifications.getExpoPushTokenAsync({projectId:PROJECT_ID,devicePushToken})).data;}
 export function validEnrollmentProof(data:unknown):{challengeId:string;proof:string}|null{
   if(!data||typeof data!=="object")return null;
   const x=data as Record<string,unknown>;
@@ -58,7 +58,7 @@ export async function enrollAutomaticPush(p:PushPrefs):Promise<PushStatus>{
   }catch{return "unavailable";}
   finally{subscription?.remove();if(timer)clearTimeout(timer);}
 }
-export async function syncAutomaticPush(p:PushPrefs):Promise<PushStatus>{
+export async function syncAutomaticPush(p:PushPrefs,devicePushToken?:Notifications.DevicePushToken):Promise<PushStatus>{
   if(!keys)return "unavailable";
   try{
     const key=await keys.readPushSecret();
@@ -69,7 +69,7 @@ export async function syncAutomaticPush(p:PushPrefs):Promise<PushStatus>{
       const response=await call("/v1/installation",key,"DELETE");
       return response.ok?"permission":"unavailable";
     }
-    const response=await call("/v1/installation",key,"PUT",{token:await token(),...preferences(p)});
+    const response=await call("/v1/installation",key,"PUT",{token:await token(devicePushToken),...preferences(p)});
     return response.ok?"active":response.status===409?"registration":"unavailable";
   }catch{return "unavailable";}
 }

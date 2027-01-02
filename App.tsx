@@ -385,10 +385,10 @@ function MatchDialApp() {
     }
   },[hydrated,scoreAlerts,remoteAlerts,payload,favorites,lang,alertKinds]);
   // Serialize changes so a queued preference update cannot undo opt-out.
-  const queueRemoteSync=useCallback(()=>{
+  const queueRemoteSync=useCallback((devicePushToken?:Notifications.DevicePushToken)=>{
     remoteQueue.current=remoteQueue.current.catch(()=>{}).then(async()=>{
       if(!remoteDesired.current||remoteLock.current)return;
-      const result=await syncAutomaticPush(pushPrefs.current);
+      const result=await syncAutomaticPush(pushPrefs.current,devicePushToken);
       if(remoteDesired.current)setRemoteStatus(result);
     });
   },[]);
@@ -396,7 +396,7 @@ function MatchDialApp() {
     if(!hydrated||!remoteAlerts)return;
     queueRemoteSync();
     const sub=AppState.addEventListener("change",state=>{if(state==="active")queueRemoteSync()});
-    const tokenSub=Notifications.addPushTokenListener(()=>queueRemoteSync());
+    const tokenSub=Notifications.addPushTokenListener(devicePushToken=>queueRemoteSync(devicePushToken));
     return()=>{sub.remove();tokenSub.remove()};
   },[hydrated,remoteAlerts,favorites,alertKinds,lang,queueRemoteSync]);
   const changeRemoteAlerts=async(enable:boolean)=>{

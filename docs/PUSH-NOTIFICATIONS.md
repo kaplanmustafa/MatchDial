@@ -2,7 +2,7 @@
 
 1.5.0 configured the Apple App ID, APNs key and renewed EAS App Store signing profile.
 The owner confirmed actual remote notification delivery on iPhone. Widget credentials are unchanged.
-1.6.0 replaces the direct test sender in Settings with explicit opt-in for automatic score alerts.
+1.6.1 replaces the direct test sender in Settings with explicit opt-in for automatic score alerts.
 Android remote delivery is not enabled.
 
 ## Architecture and consent
@@ -30,7 +30,7 @@ Android remote delivery is not enabled.
   No synthetic match notification is sent to real users. No paid resources required.
 
 ## Deploy and test
-- Render free Python web service, root push-server, health check /readyz.
+- Render free Python web service, root push-server, health check /healthz (database readiness checked at startup; /readyz is diagnostic).
   Build: `pip install -r requirements.txt && python -m unittest -v`.
   Start: `python app.py && gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120 app:app`.
   DATABASE_URL is set privately in Render only; never add it to source.
