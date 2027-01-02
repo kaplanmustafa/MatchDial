@@ -1,5 +1,5 @@
 import type { LeagueKey, MatchItem } from "../types/match";
-export type FixtureFilter = "all" | "my_team" | "favorites" | "today" | "free" | LeagueKey;
+export type FixtureFilter = "all" | "my_team" | "favorites" | "today" | "free" | "live" | "results" | LeagueKey;
 
 export function normalizeFixtureText(value: string): string {
   return value.toLocaleLowerCase("tr").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g,"i");
@@ -28,7 +28,7 @@ export function filterFixtures(matches: MatchItem[], opts: {
     if (filter === "favorites" && !favoriteIds.has(m.homeTeam.id) && !favoriteIds.has(m.awayTeam.id)) return false;
     if (filter === "today" && istanbulDay(m.kickoffUTC) !== istanbulDay(opts.now)) return false;
     if (filter === "free" && m.isFreeToAir !== true) return false;
-    if (!["all","my_team","favorites","today","free"].includes(filter) && m.league !== filter) return false;
+    if (!["all","my_team","favorites","today","free","live","results"].includes(filter) && m.league !== filter) return false;
     return !q || [m.homeTeam.name,m.awayTeam.name,m.homeTeam.shortName,m.awayTeam.shortName,m.channel,opts.leagueName(m.league)].some(value => normalizeFixtureText(value).includes(q));
   });
 }

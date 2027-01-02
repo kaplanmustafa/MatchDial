@@ -13,7 +13,7 @@ export function canStartLive(match:MatchItem,now:number){
   return liveAvailable()&&Number.isFinite(remaining)&&Math.abs(remaining)<=4*3600000&&(!match.status||["scheduled","live"].includes(match.status));
 }
 function input(match:MatchItem,updatedAt:string,lang:LanguageCode){
-  return JSON.stringify({id:match.id,home:match.homeTeam.name,away:match.awayTeam.name,homeShort:match.homeTeam.shortName,awayShort:match.awayTeam.shortName,kickoffMs:Date.parse(match.kickoffUTC),updatedAtMs:Date.parse(updatedAt)||0,status:match.status||"scheduled",score:match.homeScore!=null&&match.awayScore!=null?match.homeScore+"–"+match.awayScore:null,staleLabel:experienceLabel(lang,"stale"),kickoffLabel:experienceLabel(lang,"waiting")});
+  return JSON.stringify({id:match.id,home:match.homeTeam.name,away:match.awayTeam.name,homeShort:match.homeTeam.shortName,awayShort:match.awayTeam.shortName,kickoffMs:Date.parse(match.kickoffUTC),updatedAtMs:Date.parse(match.status==="live"?(match.scoreUpdatedAt??""):updatedAt)||0,status:match.status||"scheduled",score:match.homeScore!=null&&match.awayScore!=null?match.homeScore+"–"+match.awayScore:null,staleLabel:experienceLabel(lang,"stale"),kickoffLabel:experienceLabel(lang,"waiting")});
 }
 export async function startLiveMatch(match:MatchItem,updatedAt:string,lang:LanguageCode){if(!native)throw new Error("Unavailable");await native.start(input(match,updatedAt,lang))}
 export async function updateLiveMatch(match:MatchItem,updatedAt:string,lang:LanguageCode){await native?.update(input(match,updatedAt,lang))}

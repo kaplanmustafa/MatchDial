@@ -270,6 +270,7 @@ struct WidgetMatch: Codable, Identifiable {
     let homeScore: Int?
     let awayScore: Int?
     let displayClock: String?
+    var scoreUpdatedAt: String? = nil
 
     var kickoffDate: Date? {
         let f = ISO8601DateFormatter()
@@ -299,6 +300,11 @@ struct WidgetMatch: Codable, Identifiable {
 
     var countdownTR: String {
         if let st = status, st == "live" {
+            let formatter = ISO8601DateFormatter()
+            guard let raw = scoreUpdatedAt, let observed = formatter.date(from: raw),
+                  observed.timeIntervalSinceNow <= 60, observed.timeIntervalSinceNow >= -1200 else {
+                return "Skor güncellenemedi"
+            }
             let sc = (homeScore != nil && awayScore != nil) ? " \(homeScore!)-\(awayScore!)" : ""
             return displayClock.map { "CANLI \($0)\(sc)" } ?? "CANLI\(sc)"
         }
@@ -373,6 +379,7 @@ private struct RemoteMatchItem: Codable {
     let homeScore: Int?
     let awayScore: Int?
     let displayClock: String?
+    let scoreUpdatedAt: String?
 }
 
 private struct RemoteMatchesPayload: Codable {
@@ -443,7 +450,8 @@ private func convertRemoteToWidget(_ remote: RemoteMatchesPayload, favorites: [S
             status: m.status,
             homeScore: m.homeScore,
             awayScore: m.awayScore,
-            displayClock: m.displayClock
+            displayClock: m.displayClock,
+            scoreUpdatedAt: m.scoreUpdatedAt
         )
     }
     return (converted, remote.recentResults ?? [:])
