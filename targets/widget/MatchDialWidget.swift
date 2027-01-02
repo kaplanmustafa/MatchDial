@@ -672,6 +672,7 @@ struct NextMatchProvider: AppIntentTimelineProvider {
 struct MatchDialWidgetBundle: WidgetBundle {
     var body: some Widget {
         NextMatchWidget()
+        MatchDialLiveWidget()
     }
 }
 
