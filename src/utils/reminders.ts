@@ -4,6 +4,7 @@ import { buildReminderPlan, ReminderOffset, REMINDER_PREFIX } from "./reminderPl
 import type { MatchItem } from "../types/match";
 import type { LanguageCode } from "../i18n/translations";
 import { experienceLabel } from "../i18n/experienceLabels";
+import { profileLabel } from "../i18n/profileLabels";
 import { wearLabel } from "../i18n/wearLabels";
 import { watchMatchTitle,watchReminderBody,WATCH_NOTICE_VERSION } from "./watchNotifications";
 
@@ -24,6 +25,10 @@ export async function requestReminderPermission(){
   return allowed();
 }
 
+function reminderBody(match:MatchItem,offset:ReminderOffset,lang:LanguageCode){
+  return watchReminderBody(match,lang,offset===0?profileLabel(lang,"kickoff"):experienceLabel(lang,offset===1440?"day":offset===60?"hour":"minutes"));
+}
+
 let pending:Promise<number>=Promise.resolve(0);
 export function syncFavoriteReminders(matches:MatchItem[],favorites:string[],offsets:ReminderOffset[],lang:LanguageCode):Promise<number>{
   const run=async()=>{
@@ -35,13 +40,13 @@ export function syncFavoriteReminders(matches:MatchItem[],favorites:string[],off
     const wanted=new Map(plan.map(p=>[p.id,p]));
     const kept=new Set<string>();
     for(const n of owned){
-      if(wanted.has(n.identifier)&&n.content.data?.language===lang&&n.content.data?.noticeVersion===WATCH_NOTICE_VERSION)kept.add(n.identifier);
+      const item=wanted.get(n.identifier);
+      if(item&&n.content.data?.language===lang&&n.content.data?.noticeVersion===WATCH_NOTICE_VERSION&&n.content.title===watchMatchTitle(item.match)&&n.content.body===reminderBody(item.match,item.minutes,lang))kept.add(n.identifier);
       else await Notifications.cancelScheduledNotificationAsync(n.identifier);
     }
     for(const p of plan){
       if(kept.has(p.id))continue;
-      const time=p.minutes===1440?"day":p.minutes===60?"hour":"minutes";
-      await Notifications.scheduleNotificationAsync({identifier:p.id,content:{title:watchMatchTitle(p.match),body:watchReminderBody(p.match,lang,experienceLabel(lang,time)),sound:"default",data:{matchId:p.match.id,language:lang,noticeVersion:WATCH_NOTICE_VERSION}},trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:new Date(p.at),channelId:Platform.OS==="android"?CHANNEL:undefined}});
+      await Notifications.scheduleNotificationAsync({identifier:p.id,content:{title:watchMatchTitle(p.match),body:reminderBody(p.match,p.minutes,lang),sound:"default",data:{matchId:p.match.id,language:lang,noticeVersion:WATCH_NOTICE_VERSION}},trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:new Date(p.at),channelId:Platform.OS==="android"?CHANNEL:undefined}});
     }
     return plan.length;
   };
@@ -56,3 +61,4 @@ export async function scheduleWatchTest(lang:LanguageCode):Promise<boolean>{
   await Notifications.scheduleNotificationAsync({identifier:id,content:{title:wearLabel(lang,"testTitle"),body:wearLabel(lang,"testBody"),sound:"default",data:{kind:"watch-test"}},trigger:{type:Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,seconds:15,channelId:Platform.OS==="android"?CHANNEL:undefined}});
   return true;
 }
+
