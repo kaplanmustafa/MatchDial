@@ -32,7 +32,7 @@ import { showForegroundScoreAlerts } from "./src/utils/scoreAlerts";
 import { WatchSetup } from "./src/components/WatchSetup";
 import { StandingsScreen } from "./src/components/StandingsScreen";
 import { wearLabel } from "./src/i18n/wearLabels";
-import { DEFAULT_HOME, HOME_LEAGUES, HOME_SCOPES, HomePreferences, homeMatches, sanitizeHomePreferences, shortcutRoute } from "./src/utils/homePreferences";
+import { DEFAULT_HOME, HOME_LEAGUES, HOME_SCOPES, HomePreferences, homeMatches, sanitizeHomePreferences, shortcutRoute, activityMatchRoute } from "./src/utils/homePreferences";
 import { DS, Palette, ThemeMode } from "./src/theme/designSystem";
 import { Icon, IconName } from "./src/components/Icon";
 import { GlassBackdrop, useReducedTransparency } from "./src/components/GlassBackdrop";
@@ -43,7 +43,7 @@ import { syncWidgetData } from "./src/utils/widgetSync";
 import { REMINDER_OFFSETS, ReminderOffset, sanitizeOffsets } from "./src/utils/reminderPlan";
 import { requestReminderPermission, syncFavoriteReminders } from "./src/utils/reminders";
 import { openMatchCalendar } from "./src/utils/matchCalendar";
-import { activeLiveMatch, canStartLive, liveAvailable, startLiveMatch, stopLiveMatch, updateLiveMatch } from "./src/utils/liveActivity";
+import { activeLiveMatch, canStartLive, liveAvailable, liveRemoteStatus, startLiveMatch, stopLiveMatch, updateLiveMatch } from "./src/utils/liveActivity";
 import { experienceLabel } from "./src/i18n/experienceLabels";
 import { FixtureFilter, filterFixtures, istanbulDay, upcomingFixtures } from "./src/utils/fixtures";
 
@@ -243,6 +243,7 @@ function MatchDialApp() {
   const [reminderCount,setReminderCount]=useState<number|null>(null);
   const [reminderBusy,setReminderBusy]=useState(false);
   const [liveId,setLiveId]=useState<string|null>(null);
+  const [liveDelivery,setLiveDelivery]=useState("local");
   const [actionBusy,setActionBusy]=useState(false);
 
   const isDark = themeMode === "system" ? systemScheme === "dark" : themeMode === "dark";
@@ -268,7 +269,7 @@ function MatchDialApp() {
   const pl = (key:Parameters<typeof profileLabel>[1])=>profileLabel(lang,key);
   const wl = (key: Parameters<typeof wearLabel>[1]) => wearLabel(lang,key);
   const changeHome=async(next:HomePreferences,changeStart=false)=>{setHomePrefs(next);if(changeStart){setFilter(next.start==="my_team"&&!widgetTeamId?"all":next.start);setSearch("");} try{await AsyncStorage.setItem(KEY_HOME_PREFS,JSON.stringify(next))}catch{}};
-  useEffect(()=>{let active=true;const receive=(url:string|null)=>{if(active&&url){const route=shortcutRoute(url);if(route)setPendingRoute(route)}};Linking.getInitialURL().then(receive).catch(()=>{});const sub=Linking.addEventListener("url",event=>receive(event.url));return()=>{active=false;sub.remove()}},[]);
+  useEffect(()=>{let active=true;const receive=(url:string|null)=>{if(active&&url){const route=shortcutRoute(url);if(route)setPendingRoute(route);else {const matchId=activityMatchRoute(url);if(matchId)setPendingMatchId(matchId)}}};Linking.getInitialURL().then(receive).catch(()=>{});const sub=Linking.addEventListener("url",event=>receive(event.url));return()=>{active=false;sub.remove()}},[]);
   const openMatch = (match: MatchItem) => { setSelectedTeam(null); setFormExpanded(false);setMeetingsExpanded(false); setSelectedMatch(match); };
   useEffect(()=>{
     let active=true;
@@ -443,8 +444,9 @@ function MatchDialApp() {
     const id=activeLiveMatch();
     setLiveId(id);
     const current=payload.matches.find(m=>m.id===id);
-    if(current)void updateLiveMatch(current,payload.updatedAt,lang).then(()=>setLiveId(activeLiveMatch())).catch(()=>{});
-  },[hydrated,payload,lang,now]);
+    if(current)void updateLiveMatch(current,payload.updatedAt,lang,remoteAlerts).then(async()=>{setLiveId(activeLiveMatch());setLiveDelivery(await liveRemoteStatus())}).catch(()=>{});
+    else setLiveDelivery("local");
+  },[hydrated,payload,lang,now,remoteAlerts]);
   const toggleReminder=async(offset:ReminderOffset)=>{
     if(reminderBusy)return;
     setReminderBusy(true);
@@ -468,8 +470,8 @@ function MatchDialApp() {
     setActionBusy(true);
     try{
       if(activeLiveMatch()===match.id){await stopLiveMatch(match.id)}
-      else {const latest=payload.matches.find(m=>m.id===match.id)??match;await startLiveMatch(latest,payload.updatedAt,lang)}
-      setLiveId(activeLiveMatch());
+      else {const latest=payload.matches.find(m=>m.id===match.id)??match;await startLiveMatch(latest,payload.updatedAt,lang,remoteAlerts&&remoteStatus==="active")}
+      setLiveId(activeLiveMatch());setLiveDelivery(await liveRemoteStatus());
     }catch{Alert.alert(e("live"),e("error"))}finally{setActionBusy(false)}
   };
 
@@ -613,7 +615,7 @@ function MatchDialApp() {
     return date(m.kickoffUTC);
   };
 
-  const glass = (radius: number) => <GlassBackdrop palette={ui} dark={isDark} reduced={reducedTransparency} radius={radius}/>;
+  const glass = (radius: number, strong=false) => <GlassBackdrop palette={ui} dark={isDark} reduced={reducedTransparency} radius={radius} strong={strong}/>;
   const icon = (name: IconName, color = ui.textSecondary) => <Icon name={name} color={color}/>;
   const iconButton = (name: IconName, label: string, action: () => void, disabled = false) =>
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={action} style={s.iconButton}>
@@ -627,8 +629,8 @@ function MatchDialApp() {
 
   const searchField = (value: string, change: (v:string)=>void, placeholder:string) =>
     <View style={s.search}>
-      {glass(DS.radius.lg)}{icon("search")}
-      <TextInput accessibilityLabel={placeholder} placeholder={placeholder} placeholderTextColor={ui.textSecondary} value={value} onChangeText={change} style={s.input} autoCorrect={false}/>
+      {glass(DS.radius.lg)}{icon("search",ui.glassText)}
+      <TextInput accessibilityLabel={placeholder} placeholder={placeholder} placeholderTextColor={ui.glassText} value={value} onChangeText={change} style={s.input} autoCorrect={false}/>
       {value!=="" && <Pressable accessibilityRole="button" accessibilityLabel={t(lang,"close")} onPress={()=>change("")} style={s.clearButton}>{icon("close")}</Pressable>}
     </View>;
 
@@ -673,7 +675,7 @@ function MatchDialApp() {
         {glass(DS.radius.lg)}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
         {filters.map(f=><Pressable key={f.id} accessibilityRole="button" accessibilityState={{selected:filter===f.id}} onPress={()=>setFilter(f.id)} style={[s.chip,filter===f.id&&s.activeControl]}>
-          <Text style={[s.caption,filter===f.id&&s.accent]}>{f.id==="my_team"&&selectedWidgetTeamName?selectedWidgetTeamName:f.label}</Text>
+          <Text style={[filter===f.id?s.caption:s.glassCaption,filter===f.id&&s.accent]}>{f.id==="my_team"&&selectedWidgetTeamName?selectedWidgetTeamName:f.label}</Text>
         </Pressable>)}
         </ScrollView>
       </View>
@@ -736,7 +738,7 @@ function MatchDialApp() {
         <View style={[s.card,s.cardPadding]}>
           <Text style={s.headline}>{t(lang,"section_appearance")}</Text><Text style={s.caption}>{t(lang,"label_theme")}</Text>
           <View style={s.segment}>{glass(DS.radius.lg)}
-          {(["system","light","dark"] as ThemeMode[]).map(mode=><Pressable key={mode} accessibilityRole="button" accessibilityState={{selected:themeMode===mode}} onPress={()=>changeTheme(mode)} style={[s.segmentItem,themeMode===mode&&s.activeControl]}><Text style={[s.caption,themeMode===mode&&s.accent]}>{t(lang,"theme_"+mode)}</Text></Pressable>)}
+          {(["system","light","dark"] as ThemeMode[]).map(mode=><Pressable key={mode} accessibilityRole="button" accessibilityState={{selected:themeMode===mode}} onPress={()=>changeTheme(mode)} style={[s.segmentItem,themeMode===mode&&s.activeControl]}><Text style={[s.glassCaption,themeMode===mode&&s.accent]}>{t(lang,"theme_"+mode)}</Text></Pressable>)}
           </View>
         </View>
         <View style={[s.card,s.cardPadding]}>
@@ -797,8 +799,8 @@ function MatchDialApp() {
       <Modal visible={!!selectedTeam||!!selectedMatch} transparent animationType="slide" onRequestClose={()=>{setSelectedTeam(null);setSelectedMatch(null)}}>
         <View style={s.modalBackdrop}>
           <Pressable accessibilityRole="button" accessibilityLabel={t(lang,"close")} style={s.flex} onPress={()=>{setSelectedTeam(null);setSelectedMatch(null)}}/>
-          {selectedTeam&&<SafeAreaView edges={["bottom"]} style={[s.sheet,{backgroundColor:ui.surface}]}>
-            {glass(DS.radius.xl)}
+          {selectedTeam&&<SafeAreaView edges={["bottom"]} style={s.sheet}>
+            {glass(DS.radius.xl,true)}
             <ScrollView contentContainerStyle={s.sheetContent} bounces={false}>
               <View style={s.between}><Text accessibilityRole="header" style={[s.title,s.flex]}>{selectedTeam.name}</Text>{iconButton("close",t(lang,"close"),()=>setSelectedTeam(null))}</View>
               {teamStanding(payload,selectedTeam.id)&&<View style={[s.card,s.cardPadding]}>
@@ -820,7 +822,7 @@ function MatchDialApp() {
             </ScrollView>
           </SafeAreaView>}
           {selectedMatch&&<SafeAreaView edges={["bottom"]} style={s.sheet}>
-            {glass(DS.radius.xl)}
+            {glass(DS.radius.xl,true)}
             <ScrollView contentContainerStyle={s.sheetContent} bounces={false} keyboardShouldPersistTaps="handled">
               <View style={s.between}><Text accessibilityRole="header" style={[s.headline,s.flex]}>{t(lang,"match_detail")}</Text>{iconButton("close",t(lang,"close"),()=>setSelectedMatch(null))}</View>
               <Text style={s.caption}>{t(lang,"league_"+selectedMatch.league)}{selectedMatch.matchday?" · "+selectedMatch.matchday:""}</Text>
@@ -859,7 +861,7 @@ function MatchDialApp() {
                 <Pressable accessibilityRole="button" accessibilityState={{disabled:actionBusy||(!canStartLive(selectedMatch,now)&&liveId!==selectedMatch.id)}} disabled={actionBusy||(!canStartLive(selectedMatch,now)&&liveId!==selectedMatch.id)} onPress={()=>{void liveAction(selectedMatch)}} style={[s.disclosure,s.inline,(!canStartLive(selectedMatch,now)&&liveId!==selectedMatch.id)&&s.disabled]}>
                   {icon("activity")}<Text style={[s.body,s.flex]}>{e(liveId===selectedMatch.id?"stop":"live")}</Text>{icon("chevron")}
                 </Pressable>
-                <Text style={s.caption}>{e("liveHint")}</Text>
+                <Text style={s.caption}>{liveId===selectedMatch.id&&liveDelivery==="remote"?(lang==="tr"?"Uzaktan skor güncellemesi bağlandı · veri kaynağına göre gecikebilir.":"Remote score updates connected · source-dependent delays."):liveId===selectedMatch.id&&liveDelivery==="pending"?(lang==="tr"?"Uzaktan bağlantı bekleniyor · şimdilik uygulama yenilendiğinde güncellenir.":"Connecting remotely · updates on app refresh for now."):e("liveHint")}</Text>
               </View>}
               {primary(d("shareMatch"),()=>{void shareMatch(selectedMatch)}, "share")}
             </ScrollView>
@@ -868,7 +870,7 @@ function MatchDialApp() {
       </Modal>
       <View style={[s.tabBar,{bottom:insets.bottom+DS.spacing.xs}]}>{glass(DS.radius.xl)}
         {([{id:"matches",icon:"calendar"},{id:"teams",icon:"users"},{id:"standings",icon:"trophy"},{id:"settings",icon:"settings"}] as const).map(item=><Pressable key={item.id} accessibilityRole="tab" accessibilityState={{selected:tab===item.id}} onPress={()=>setTab(item.id)} style={[s.tabItem,tab===item.id&&s.activeControl]}>
-          {icon(item.icon,tab===item.id?ui.accent:ui.textSecondary)}<Text numberOfLines={1} style={[s.centerCaption,tab===item.id&&s.accent]}>{item.id==="standings"?wl("standings"):t(lang,"tab_"+item.id)}</Text>
+          {icon(item.icon,tab===item.id?ui.accent:ui.glassText)}<Text numberOfLines={1} style={[s.glassCaption,{textAlign:"center"},tab===item.id&&s.accent]}>{item.id==="standings"?wl("standings"):t(lang,"tab_"+item.id)}</Text>
         </Pressable>)}
       </View>
     </SafeAreaView>;
@@ -881,7 +883,7 @@ function makeStyles(p:Palette) {
     safe:{flex:1,backgroundColor:p.canvas},flex:{flex:1},
     title:{...type.title,color:p.textPrimary},headline:{...type.headline,color:p.textPrimary,flexShrink:1},
     body:{...type.body,color:p.textPrimary,flexShrink:1},caption:{...type.caption,color:p.textSecondary,flexShrink:1},
-    centerCaption:{...type.caption,color:p.textSecondary,textAlign:"center"},rightCaption:{...type.caption,color:p.textSecondary,textAlign:"right"},accent:{color:p.accent},
+    glassCaption:{...type.caption,color:p.glassText},centerCaption:{...type.caption,color:p.textSecondary,textAlign:"center"},rightCaption:{...type.caption,color:p.textSecondary,textAlign:"right"},accent:{color:p.accent},
     header:{flexDirection:"row",alignItems:"center",gap:x.sm,paddingHorizontal:x.md,paddingVertical:x.sm},
     content:{paddingHorizontal:x.md,paddingBottom:x.xl+x.xl+x.sm},
     screenStack:{gap:x.md},controls:{gap:x.xs},card:{backgroundColor:p.surface,borderWidth:1,borderColor:p.border,borderRadius:r.lg},

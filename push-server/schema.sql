@@ -33,3 +33,13 @@ CREATE TABLE IF NOT EXISTS deliveries (
 );
 CREATE INDEX IF NOT EXISTS deliveries_pending ON deliveries(state, created_at);
 CREATE INDEX IF NOT EXISTS installations_expiry ON installations(expires_at);
+CREATE TABLE IF NOT EXISTS live_activities (
+  auth_hash text PRIMARY KEY REFERENCES installations(auth_hash) ON DELETE CASCADE,
+  activity_id text NOT NULL,
+  match_id text NOT NULL,
+  token text NOT NULL UNIQUE,
+  expires_at timestamptz NOT NULL,
+  last_observed double precision NOT NULL DEFAULT 0,
+  last_attempt_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS live_activities_match ON live_activities(match_id);

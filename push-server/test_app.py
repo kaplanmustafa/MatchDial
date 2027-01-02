@@ -7,9 +7,13 @@ class Routes(unittest.TestCase):
     def setUp(self): self.client=service.app.test_client()
     def test_missing_auth_rejected_before_db(self):
         with patch.object(service,"db") as db:
-            for method,path in [("post","/v1/challenges"),("post","/v1/confirm"),("put","/v1/installation"),("delete","/v1/installation"),("post","/internal/tick")]:
+            for method,path in [("post","/v1/challenges"),("post","/v1/confirm"),("put","/v1/installation"),("delete","/v1/installation"),("put","/v1/live-activity"),("delete","/v1/live-activity"),("post","/internal/tick")]:
                 self.assertEqual(getattr(self.client,method)(path,json={}).status_code,401)
             db.assert_not_called()
+    def test_live_registration_fails_closed_without_apns(self):
+        with patch.object(service.la,"configured",return_value=False),patch.object(service,"db") as db:
+            res=self.client.put("/v1/live-activity",headers={"Authorization":"Bearer "+"a"*64},json={"activityId":"test-id","matchId":"match-id","token":"b"*64})
+            self.assertEqual(res.status_code,503);db.assert_not_called()
     def test_bad_preferences_rejected(self):
         with patch.object(service,"db") as db:
             res=self.client.post("/v1/challenges",headers={"Authorization":"Bearer "+"a"*64},json={"token":"ExpoPushToken[synthetic_test]","teams":["gs"],"kinds":["goal"],"lang":"tr"})

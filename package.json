@@ -1,6 +1,6 @@
 {
   "name": "matchdial",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "private": true,
   "main": "expo/AppEntry.js",
   "scripts": {
@@ -18,7 +18,7 @@
     "test:wearables": "node --experimental-strip-types --test tests/wearables.test.mjs",
     "test:profiles": "node --experimental-strip-types --test tests/team-profile.test.mjs",
     "test:push": "node --experimental-strip-types --test tests/remote-push.test.mjs",
-    "test:push-server": "python3 -m unittest discover -s push-server -p test_events.py"
+    "test:push-server": "python3 -m unittest discover -s push-server -p 'test_events.py' && python3 -m unittest discover -s push-server -p 'test_live_activity.py'"
   },
   "dependencies": {
     "@bacons/apple-targets": "^5.0.0",

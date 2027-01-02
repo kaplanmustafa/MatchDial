@@ -12,6 +12,8 @@ export interface Palette {
   onAccent: string;
   glassTint: string;
   glassScrim: string;
+  glassScrimStrong: string;
+  glassText: string;
   glassEdge: string;
 }
 
@@ -30,13 +32,14 @@ export const DS = {
       canvas: "#F3F4F5", surface: "#FFFFFF", surfaceElevated: "#E8EAEC",
       border: "#D4D8DC", textPrimary: "#14201D", textSecondary: "#4D5855",
       accent: "#08664B", accentSoft: "#D9EEE5", onAccent: "#FFFFFF",
-      glassTint: "#F3F4F533", glassScrim: "#F3F4F5E0", glassEdge: "#FFFFFF",
+      glassTint: "#FFFFFF18", glassScrim: "#F3F4F5B3", glassScrimStrong: "#F3F4F5E0", glassText: "#24322E", glassEdge: "#FFFFFF",
     } satisfies Palette,
     dark: {
       canvas: "#101413", surface: "#1B211F", surfaceElevated: "#29312E",
       border: "#3B4541", textPrimary: "#F4F7F5", textSecondary: "#B0BDB7",
       accent: "#A4E8C7", accentSoft: "#233B32", onAccent: "#10271D",
-      glassTint: "#1B211F33", glassScrim: "#101413D9", glassEdge: "#43524B",
+      glassTint: "#1B211F18", glassScrim: "#101413BF", glassScrimStrong: "#101413D9", glassText: "#E3EBE7", glassEdge: "#71827A",
     } satisfies Palette,
   },
 };
+

@@ -39,3 +39,9 @@ Android remote delivery is not enabled.
 - In TestFlight: Settings > reminders > Match alerts when app is closed > Enable. Keep app open
   until the verification push arrives and the status is active. Verify favorites, alert kinds and
   opt-out. Then validate a real upcoming match, with app closed and screen locked, before public release.
+
+## Live Activities 1.7
+
+Only opted-in installations can register ActivityKit update tokens. Store APNS_PRIVATE_KEY, APNS_TEAM_ID and APNS_KEY_ID as Render service secrets, never in source. Use a production topic-scoped APNs key for MatchDial. The existing Expo key is independent. The verified fixture worker sends fresh score observations via HTTP/2; delivery is best effort at worker cadence, not a minute-by-minute score feed. Activities expire after eight hours; ending one removes its server registration. Local updates remain available without APNs.
+
+Device acceptance: install TestFlight, enable automatic notifications, select a match within four hours, start Live Activity, wait for remote connection, lock the phone, verify a real score update and final result without reopening the app. Verify stop, opt-out and stale state; check the floating glass material on iOS 26 with reduced transparency both on and off.
