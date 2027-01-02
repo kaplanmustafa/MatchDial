@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {teamResults,teamUpcoming,headToHead,sanitizeAlertKinds,validFixturePayload,mergeInternationalFixtures} from "../src/utils/teamProfile.ts";
 import {buildReminderPlan} from "../src/utils/reminderPlan.ts";
 const now=Date.parse("2027-01-02T10:00:00Z");
@@ -26,7 +25,6 @@ test("feed validation protects cache against empty duplicate and malformed fixtu
  assert.equal(validFixturePayload({...payload,matches:[m,m]}),false);
  assert.equal(validFixturePayload({...payload,matches:[{...m,homeTeam:null}]}),false);
  assert.equal(validFixturePayload({...payload,recentResults:{a:null}}),false);
- assert.equal(validFixturePayload(JSON.parse(readFileSync(new URL("../data/matches.json",import.meta.url),"utf8"))),true);
 });
 test("alert preference migration and exact scheduled kickoff",()=>{
  assert.deepEqual(sanitizeAlertKinds(null),["start","score","end"]);

@@ -1,4 +1,5 @@
 import type { MatchItem } from "../types/match";
+import { canonicalTeamId } from "./teamColors.ts";
 
 export type ChannelFilter = "all" | "bein" | "trt" | "atv";
 
@@ -44,6 +45,24 @@ export function matchChannelBucket(channel: string, filter: ChannelFilter): bool
   if (filter === "trt") return low.includes("trt") || low.includes("tabii");
   if (filter === "atv") return low.includes("atv") || low.includes("a spor") || low.includes("aspor");
   return true;
+}
+
+/**
+ * Keep followed matches when the data source renumbers them: same league, same
+ * teams, kickoff within three days. Returns the same array when nothing changed.
+ */
+export function carryTrackedIds(ids: string[], before: MatchItem[], after: MatchItem[]): string[] {
+  const current = new Set(after.map((m) => m.id));
+  if (ids.every((id) => current.has(id))) return ids;
+  const old = new Map(before.map((m) => [m.id, m]));
+  const next = ids.map((id) => {
+    const was = old.get(id);
+    if (current.has(id) || !was) return id;
+    const home = canonicalTeamId(was.homeTeam.id), away = canonicalTeamId(was.awayTeam.id);
+    return after.find((m) => m.league === was.league && m.homeTeam.id === home && m.awayTeam.id === away &&
+      Math.abs(Date.parse(m.kickoffUTC) - Date.parse(was.kickoffUTC)) <= 3 * 86_400_000)?.id ?? id;
+  });
+  return next.some((id, i) => id !== ids[i]) ? [...new Set(next)] : ids;
 }
 
 export function sanitizeTrackedIds(value: unknown): string[] {

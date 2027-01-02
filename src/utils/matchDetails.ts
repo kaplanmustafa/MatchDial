@@ -6,7 +6,7 @@ const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&
 const str=(v:unknown,max:number)=>typeof v==="string"&&v.trim().length>0&&v.length<=max;
 const count=(v:unknown,max:number)=>typeof v==="number"&&Number.isInteger(v)&&v>=0&&v<=max;
 export function validMatchDetails(value:unknown):value is MatchDetails {
-  if(!record(value)||value.source!=="ESPN"||typeof value.observedAt!=="string"||!Number.isFinite(Date.parse(value.observedAt))||!["scheduled","live","finished"].includes(String(value.state)))return false;
+  if(!record(value)||value.source!=="Highlightly"||typeof value.observedAt!=="string"||!Number.isFinite(Date.parse(value.observedAt))||!["scheduled","live","finished"].includes(String(value.state)))return false;
   if(!Array.isArray(value.stats)||value.stats.length>keys.length||!value.stats.every(s=>record(s)&&keys.includes(String(s.key))&&count(s.home,s.key==="possession"?100:200)&&count(s.away,s.key==="possession"?100:200)))return false;
   if(new Set(value.stats.map(s=>s.key)).size!==value.stats.length)return false;
   if(!Array.isArray(value.events)||value.events.length>100||!value.events.every(e=>record(e)&&kinds.includes(String(e.kind))&&["home","away"].includes(String(e.side))&&typeof e.minute==="string"&&/^\d{1,3}(?:\+\d{1,2})?['’′]?$/.test(e.minute)&&(e.player===undefined||str(e.player,220))))return false;

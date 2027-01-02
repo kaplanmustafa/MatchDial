@@ -23,18 +23,6 @@ export function liveWindow(matches: MatchItem[], now: number): boolean {
   return matches.some(m=>m.status!=="finished" && Date.parse(m.kickoffUTC)>=now-4*3600_000 &&
     Date.parse(m.kickoffUTC)<=now+15*60_000);
 }
-type ContextSnapshot = {season:string;asOf:string;source:string;recentResults:Record<string,TeamRecentResult[]>;standings:Record<string,TeamStanding>};
-export function withTeamContext(payload:MatchesPayload, snapshot:ContextSnapshot):MatchesPayload {
-  if (payload.season !== snapshot.season) return payload;
-  const hasRecent = Object.values(payload.recentResults??{}).some(r=>r.length>0);
-  const hasStanding = Object.values(payload.standings??{}).some(s=>s.rank>0);
-  if (hasRecent && hasStanding) return payload;
-  return {...payload,
-    recentResults:hasRecent?payload.recentResults:snapshot.recentResults,
-    standings:hasStanding?payload.standings:snapshot.standings,
-    contextAsOf:payload.contextAsOf??snapshot.asOf,
-    contextSource:hasRecent||hasStanding?(payload.contextSource?payload.contextSource+" / "+snapshot.source:snapshot.source+" / other"):snapshot.source};
-}
 export function teamForm(payload:MatchesPayload,id:string):TeamRecentResult[] {
   return [...(payload.recentResults?.[id]??[])].sort((a,b)=>Date.parse(a.kickoffUTC)-Date.parse(b.kickoffUTC)).slice(-5);
 }

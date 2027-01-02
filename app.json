@@ -57,7 +57,7 @@
     ],
     "extra": {
       "appGroupId": "group.com.kaplanmustafa.matchdial",
-      "remoteMatchesUrl": "https://raw.githubusercontent.com/kaplanmustafa/MatchDial/main/data/matches.json",
+      "remoteMatchesUrl": "https://matchdial-push-kaplan.onrender.com/v1/matches",
       "eas": {
         "build": {
           "experimental": {

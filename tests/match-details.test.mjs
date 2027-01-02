@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readableDetails,validMatchDetails,summarizeForm,statShare} from "../src/utils/matchDetails.ts";
 const now=Date.parse("2027-01-02T15:00:00Z");
-const d={source:"ESPN",observedAt:"2027-01-02T14:50:00Z",state:"live",stats:[{key:"shots",home:0,away:3}],events:[],lineups:{}};
+const d={source:"Highlightly",observedAt:"2027-01-02T14:50:00Z",state:"live",stats:[{key:"shots",home:0,away:3}],events:[],lineups:{}};
 test("reported zero is valid, unknown and unsafe details do not appear",()=>{
  assert.ok(validMatchDetails(d));assert.ok(!validMatchDetails({...d,stats:[{key:"shots",home:null,away:3}]}));
  assert.equal(readableDetails({status:"live",details:d},now).stale,false);

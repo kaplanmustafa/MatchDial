@@ -30,4 +30,23 @@ class Routes(unittest.TestCase):
             self.assertEqual(res.status_code,200)
             self.assertEqual(c.execute.call_count,2)
             for call in c.execute.call_args_list:self.assertEqual(call.args[1],(service.digest("a"*64),))
+class Fixtures(unittest.TestCase):
+    def setUp(self):
+        self.client=service.app.test_client();service.feed.body=None;service.last_check=0.0
+        self.body=dict(matches=[dict(id="hl-1")],internationalMatches=[])
+    def test_stored_copy_is_served_with_revalidation(self):
+        with patch.object(service,"refresh_feed",return_value=0) as refresh,patch.object(service.feed,"payload",return_value=self.body) as build:
+            first=self.client.get("/v1/matches",headers={"Accept-Encoding":"gzip"})
+            self.assertEqual((first.status_code,first.headers["Content-Encoding"]),(200,"gzip"))
+            plain=self.client.get("/v1/matches");self.assertEqual(plain.get_json(),self.body)
+            same=self.client.get("/v1/matches",headers={"If-None-Match":first.headers["ETag"]})
+            self.assertEqual((same.status_code,same.data),(304,b""))
+            # A crowd of readers triggers one check and one build.
+            self.assertEqual((refresh.call_count,build.call_count),(1,1))
+    def test_empty_store_is_not_served_as_data(self):
+        with patch.object(service,"refresh_feed",return_value=0),patch.object(service.feed,"payload",return_value=dict(matches=[],internationalMatches=[])):
+            self.assertEqual(self.client.get("/v1/matches").status_code,503)
+    def test_no_key_means_no_request(self):
+        with patch.dict("os.environ",clear=True),patch.object(service.feed,"refresh") as refresh:
+            self.assertEqual(service.refresh_feed(5),0);refresh.assert_not_called()
 if __name__=="__main__":unittest.main()

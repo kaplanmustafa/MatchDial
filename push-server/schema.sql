@@ -43,3 +43,13 @@ CREATE TABLE IF NOT EXISTS live_activities (
   last_attempt_at timestamptz
 );
 CREATE INDEX IF NOT EXISTS live_activities_match ON live_activities(match_id);
+-- One row per UTC day: provider requests already spent.
+CREATE TABLE IF NOT EXISTS feed_usage (
+  day date PRIMARY KEY,
+  used integer NOT NULL
+);
+CREATE TABLE IF NOT EXISTS feed_state (
+  key text PRIMARY KEY,
+  value jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);

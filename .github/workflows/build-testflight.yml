@@ -40,7 +40,6 @@ jobs:
           widget_bundle = f"{app_bundle}.widget"
           app_group = f"group.{app_bundle}"
           team_id = os.environ["APPLE_TEAM_ID"]
-          raw_url = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/main/data/matches.json"
 
           proj = Path("project.yml")
           text = proj.read_text(encoding="utf-8")
@@ -48,10 +47,6 @@ jobs:
           text = text.replace("com.example.matchdial", app_bundle)
           text = text.replace("group.com.example.matchdial", app_group)
           text = text.replace('DEVELOPMENT_TEAM: ""', f'DEVELOPMENT_TEAM: "{team_id}"')
-          text = text.replace(
-              "https://raw.githubusercontent.com/KULLANICI_ADIN/matchdial-ios/main/data/matches.json",
-              raw_url,
-          )
           text = text.replace(
               'CURRENT_PROJECT_VERSION: "1"',
               f'CURRENT_PROJECT_VERSION: "{os.environ["GITHUB_RUN_NUMBER"]}"',
@@ -65,11 +60,7 @@ jobs:
           cfg = Path("Shared/AppConfig.swift")
           cfg.write_text(
               cfg.read_text(encoding="utf-8")
-              .replace("group.com.example.matchdial", app_group)
-              .replace(
-                  "https://raw.githubusercontent.com/KULLANICI_ADIN/matchdial-ios/main/data/matches.json",
-                  raw_url,
-              ),
+              .replace("group.com.example.matchdial", app_group),
               encoding="utf-8",
           )
           EOF

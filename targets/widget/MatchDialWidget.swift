@@ -7,7 +7,7 @@ private let storageKey = "widget_payload_v1"
 private let selectedTeamKey = "widget_selected_team_v1"
 private let cachedRemoteKey = "widget_remote_cache_v2"
 private let fixtureOffsetKey = "widget_fixture_offset_v1"
-private let remoteMatchesURLString = "https://raw.githubusercontent.com/kaplanmustafa/MatchDial/main/data/matches.json"
+private let remoteMatchesURLString = "https://matchdial-push-kaplan.onrender.com/v1/matches"
 
 struct PrevFixturePageIntent: AppIntent {
     static var title: LocalizedStringResource = "Önceki Fikstür"
@@ -634,7 +634,7 @@ struct NextMatchProvider: AppIntentTimelineProvider {
 
     private func fetchRemoteFixtures() async -> RemoteMatchesPayload? {
         guard let url = URL(string: remoteMatchesURLString) else { return nil }
-        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         do {
             let (data, response) = try await URLSession.shared.data(for: req)

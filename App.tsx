@@ -20,15 +20,13 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import * as Localization from "expo-localization";
 import { StatusBar } from "expo-status-bar";
-import seedMatches from "./data/matches.json";
-import teamContext from "./data/team_context.json";
 import { FixtureCalendar } from "./src/components/FixtureCalendar";
 import { MatchCenterDetails } from "./src/components/MatchCenterDetails";
 import { WidgetStudio } from "./src/components/WidgetStudio";
 import { profileLabel } from "./src/i18n/profileLabels";
 import { ALERT_KINDS, AlertKind, sanitizeAlertKinds, teamUpcoming, teamResults, headToHead, validFixturePayload, mergeInternationalFixtures } from "./src/utils/teamProfile";
 import { centerLabel } from "./src/i18n/centerLabels";
-import { hasScore, isLive, liveWindow, recentFinished, scoreEvents, teamStanding, withTeamContext } from "./src/utils/matchCenter";
+import { hasScore, isLive, liveWindow, recentFinished, scoreEvents, teamStanding } from "./src/utils/matchCenter";
 import { automaticPushAvailable, disableAutomaticPush, enrollAutomaticPush, syncAutomaticPush, PushStatus } from "./src/utils/automaticPush";
 import { showForegroundScoreAlerts } from "./src/utils/scoreAlerts";
 import { WatchSetup } from "./src/components/WatchSetup";
@@ -48,14 +46,19 @@ import { openMatchCalendar } from "./src/utils/matchCalendar";
 import { activeLiveMatch, canStartLive, liveAvailable, liveRemoteStatus, startLiveMatch, stopLiveMatch, updateLiveMatch } from "./src/utils/liveActivity";
 import { experienceLabel } from "./src/i18n/experienceLabels";
 import { filterFixtures, istanbulDay, upcomingFixtures, CalendarMode, calendarFixtures } from "./src/utils/fixtures";
-import { isDerbyMatch, isHighlightMatch, sanitizeTrackedIds } from "./src/utils/matchHighlights";
+import { canonicalTeamId } from "./src/utils/teamColors";
+import { carryTrackedIds, isDerbyMatch, isHighlightMatch, sanitizeTrackedIds } from "./src/utils/matchHighlights";
 import { activeFilterCount, applyMatchFilters, followedLeaguesApply, MATCH_SCOPES, MatchFilters, MatchScope, NO_FILTERS, startView } from "./src/utils/matchFilters";
 import { MatchFilterSheet } from "./src/components/MatchFilterSheet";
 import { TeamMark } from "./src/components/TeamMark";
 import { independenceNotice } from "./src/i18n/legalLabels";
 import { filterLabel, FilterLabel } from "./src/i18n/filterLabels";
 
-const REMOTE_URL = "https://raw.githubusercontent.com/kaplanmustafa/MatchDial/main/data/matches.json";
+const REMOTE_URL = "https://matchdial-push-kaplan.onrender.com/v1/matches";
+// Nothing is bundled: the first open needs the network, later ones start from the cache.
+const NO_DATA: MatchesPayload = { updatedAt: "1970-01-01T00:00:00Z", season: "", matches: [] };
+// The free server sleeps when unused and can take about a minute to wake.
+const FETCH_TIMEOUT = 75000;
 const KEY_FAVS = "matchdial_favs_v1";
 const KEY_THEME = "matchdial_theme_v1";
 const KEY_LANG = "matchdial_lang_v1";
@@ -225,7 +228,7 @@ function MatchDialApp() {
   const [calendarAnchor,setCalendarAnchor]=useState(()=>istanbulDay(Date.now()));
   const [calendarDay,setCalendarDay]=useState<string|null>(null);
   const [search, setSearch] = useState("");
-  const [payload, setPayload] = useState<MatchesPayload>(withTeamContext(mergeInternationalFixtures(seedMatches as MatchesPayload),teamContext as Parameters<typeof withTeamContext>[1]));
+  const [payload, setPayload] = useState<MatchesPayload>(NO_DATA);
   const [favorites, setFavorites] = useState<string[]>(["galatasaray", "fenerbahce", "besiktas"]);
   const [widgetTeamId, setWidgetTeamId] = useState<string | null>(null);
   const [themeMode, setThemeMode] = useState<ThemeMode>("dark");
@@ -317,7 +320,7 @@ function MatchDialApp() {
     inFlight.current = true;
     lastFetch.current = Date.now();
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
+    const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
     setRefreshing(true);
     setSyncError(false);
     try {
@@ -327,11 +330,22 @@ function MatchDialApp() {
       const json = (await res.json()) as MatchesPayload;
       if (validFixturePayload(json)) {
         etag.current=res.headers.get("ETag");
-        setPayload(current => Date.parse(json.updatedAt) >= Date.parse(current.updatedAt) ? withTeamContext(mergeInternationalFixtures(json),teamContext as Parameters<typeof withTeamContext>[1]) : current);
+        setPayload(current => Date.parse(json.updatedAt) >= Date.parse(current.updatedAt) ? mergeInternationalFixtures(json) : current);
         const cache = await AsyncStorage.getItem(KEY_CACHE).catch(() => null);
         let cachedTime = 0;
-        try { cachedTime = cache ? Date.parse(JSON.parse(cache).updatedAt) || 0 : 0; } catch { /* invalid cache */ }
-        if (Date.parse(json.updatedAt) >= Math.max(cachedTime, Date.parse((seedMatches as MatchesPayload).updatedAt) || 0)) {
+        try {
+          const cached = cache ? JSON.parse(cache) : null;
+          cachedTime = Date.parse(cached?.updatedAt) || 0;
+          if (validFixturePayload(cached)) {
+            const before = mergeInternationalFixtures(cached).matches, after = mergeInternationalFixtures(json).matches;
+            setTrackedIds(ids => {
+              const next = carryTrackedIds(ids, before, after);
+              if (next !== ids) void AsyncStorage.setItem(KEY_TRACKED, JSON.stringify(next)).catch(() => undefined);
+              return next;
+            });
+          }
+        } catch { /* invalid cache */ }
+        if (Date.parse(json.updatedAt) >= cachedTime) {
           await AsyncStorage.setItem(KEY_CACHE, JSON.stringify(json)).catch(() => undefined);
         }
       } else { throw new Error("Invalid match data"); }
@@ -367,18 +381,18 @@ function MatchDialApp() {
         if (reminders) { try { setReminderOffsets(sanitizeOffsets(JSON.parse(reminders))); } catch { /* invalid settings */ } }
         if (f) {
           const parsedFavs = JSON.parse(f);
-          if (Array.isArray(parsedFavs)) setFavorites(parsedFavs);
+          if (Array.isArray(parsedFavs)) setFavorites([...new Set(parsedFavs.filter((id): id is string => typeof id === "string").map(canonicalTeamId))]);
         }
         if (th === "system" || th === "light" || th === "dark") setThemeMode(th);
         if (l && LANGUAGE_OPTIONS.some((o) => o.code === l)) setLang(l as LanguageCode);
-        if (wt && wt !== "all") { setWidgetTeamId(wt); applyStart("my_team",true); }
+        if (wt && wt !== "all") { setWidgetTeamId(canonicalTeamId(wt)); applyStart("my_team",true); }
         if(home){try{const prefs=sanitizeHomePreferences(JSON.parse(home));setHomePrefs(prefs);applyStart(prefs.start,!!wt&&wt!=="all")}catch{}}
         if (cache) {
           const parsedCache = JSON.parse(cache);
-          if (validFixturePayload(parsedCache) && Date.parse(parsedCache.updatedAt) >= Date.parse((seedMatches as MatchesPayload).updatedAt)) setPayload(withTeamContext(mergeInternationalFixtures(parsedCache),teamContext as Parameters<typeof withTeamContext>[1]));
+          if (validFixturePayload(parsedCache)) setPayload(mergeInternationalFixtures(parsedCache));
         }
       } catch {
-        // Keep bundled seed matches
+        // Start empty; the download below fills the screen
       } finally {
         setHydrated(true);
         loadRemote();
@@ -775,7 +789,7 @@ function MatchDialApp() {
   return <SafeAreaView edges={["top","left","right","bottom"]} style={s.safe}>
       <StatusBar style={isDark?"light":"dark"}/>
       {header}
-      {tab==="matches"&&<FlatList data={displayMatches} keyExtractor={m=>m.id} renderItem={rowMatch} ListHeaderComponent={matchHeader} ListEmptyComponent={showHero ? null : <View style={s.empty}><Text style={s.caption}>{scope==="live"?cl("noLive"):scope==="results"?cl("noResults"):t(lang,"empty_matches")}</Text>{filterCount>0?null:(search.trim()||calendarMode!=="list")?<Pressable accessibilityRole="button" onPress={()=>{setSearch("");setSearchOpen(false);closeCalendar()}} style={s.textButton}><Text style={[s.body,s.accent]}>{fl("clear")}</Text></Pressable>:scope!=="upcoming"&&<Pressable accessibilityRole="button" onPress={()=>setScope("upcoming")} style={s.textButton}><Text style={[s.body,s.accent]}>{fl("upcoming")}</Text></Pressable>}</View>} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadRemote} tintColor={ui.accent}/>}/>}
+      {tab==="matches"&&<FlatList data={displayMatches} keyExtractor={m=>m.id} renderItem={rowMatch} ListHeaderComponent={matchHeader} ListEmptyComponent={showHero ? null : <View style={s.empty}><Text style={s.caption}>{payload===NO_DATA&&refreshing?d("refreshing"):scope==="live"?cl("noLive"):scope==="results"?cl("noResults"):t(lang,"empty_matches")}</Text>{filterCount>0?null:(search.trim()||calendarMode!=="list")?<Pressable accessibilityRole="button" onPress={()=>{setSearch("");setSearchOpen(false);closeCalendar()}} style={s.textButton}><Text style={[s.body,s.accent]}>{fl("clear")}</Text></Pressable>:scope!=="upcoming"&&<Pressable accessibilityRole="button" onPress={()=>setScope("upcoming")} style={s.textButton}><Text style={[s.body,s.accent]}>{fl("upcoming")}</Text></Pressable>}</View>} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadRemote} tintColor={ui.accent}/>}/>}
       {tab==="teams"&&<FlatList data={teamList} keyExtractor={team=>team.id} ListHeaderComponent={teamsHeader} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} renderItem={({item:team})=>{
         const active=team.id===widgetTeamId,favorite=favorites.includes(team.id);
         return <View style={[s.card,s.teamRow,active&&s.activeBorder]}>
@@ -840,7 +854,7 @@ function MatchDialApp() {
         <View style={[s.card,s.cardPadding]}>
           <Text style={s.headline}>{t(lang,"section_data")}</Text>
           {settingRow(d("matchCount"),String(payload.matches.length))}
-          {settingRow(t(lang,"last_sync"),date(payload.updatedAt)+" · "+formatTimeTR(payload.updatedAt))}
+          {settingRow(t(lang,"last_sync"),payload===NO_DATA?"—":date(payload.updatedAt)+" · "+formatTimeTR(payload.updatedAt))}
           {syncError&&<Text accessibilityRole="alert" style={s.caption}>{t(lang,"sync_error")}</Text>}
           {primary(refreshing?d("refreshing"):t(lang,"refresh_now"),()=>{void loadRemote()}, "refresh",refreshing)}
         </View>

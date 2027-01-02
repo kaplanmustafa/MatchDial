@@ -4,7 +4,7 @@ from events import observations,transition,message
 
 NOW=1800000000
 def iso(t): return datetime.fromtimestamp(t,timezone.utc).isoformat()
-def fixture(status="scheduled", observed=NOW, score=(0,0),source="ESPN"):
+def fixture(status="scheduled", observed=NOW, score=(0,0),source="Highlightly"):
     return {"id":"m1","kickoffUTC":iso(NOW-60),"status":status,"homeScore":score[0],"awayScore":score[1],
             "scoreUpdatedAt":iso(observed),"scoreSource":source,
             "homeTeam":{"id":"gs","shortName":"GS"},"awayTeam":{"id":"fb","shortName":"FB"}}

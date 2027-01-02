@@ -28,7 +28,7 @@ const COLORS: Record<string, readonly [string, string]> = {
   "union-sg": [Y, B], viking: [N, W], "viktoria-plzen": [B, R], villarreal: [Y, B],
 };
 
-/** Ids the secondary feed uses for teams listed above. */
+/** Ids that earlier data sources used; still stored on devices as favourites. */
 const ALIASES: Record<string, string> = {
   "istanbul-bb": "basaksehir", "amed-sfk": "amedspor", "caykur-rizespor": "rizespor", erzurum: "erzurumspor", genclerbirli: "genclerbirligi",
   "as-roma": "roma", "atl-tico": "atletico-de-madrid", bayern: "bayern-munchen", betis: "real-betis", dortmund: "borussia-dortmund",
@@ -39,6 +39,8 @@ const ALIASES: Record<string, string> = {
   sporting: "sporting-cp", "viking-fk": "viking",
 };
 
+export const canonicalTeamId = (id: string) => (Object.hasOwn(ALIASES, id) ? ALIASES[id] : id);
+
 const luminance = (hex: string) =>
   [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
@@ -48,7 +50,7 @@ export type TeamColors = { fill: string; stripe: string; text: string };
 export const KNOWN_TEAM_IDS = [...Object.keys(COLORS), ...Object.keys(ALIASES)];
 
 export function teamColors(id: string): TeamColors | null {
-  const key = Object.hasOwn(ALIASES, id) ? ALIASES[id] : id;
+  const key = canonicalTeamId(id);
   if (!Object.hasOwn(COLORS, key)) return null;
   const [fill, stripe] = COLORS[key];
   // 0.179 is where black and white text have equal WCAG contrast.

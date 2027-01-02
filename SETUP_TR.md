@@ -19,5 +19,5 @@ npx eas-cli init
 npx eas-cli credentials -p ios
 ```
 Ardından `main` branch'ine push attığında:
-1. **GitHub Actions** (`ci-and-eas.yml`) TypeScript + `matches.json` + Python kontrolünü yapar.
+1. **GitHub Actions** (`ci-and-eas.yml`) TypeScript, testler ve sunucu kontrolünü yapar. Maç verisi için bkz. `docs/DATA-SOURCE.md`.
 2. Kontroller yeşilse **Expo EAS** (`.eas/workflows/release-ios.yml`) iOS build'i alıp otomatik **TestFlight**'a gönderir.

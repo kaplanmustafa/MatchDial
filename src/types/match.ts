@@ -82,7 +82,7 @@ export type MatchStatKey = "possession" | "shots" | "onTarget" | "corners" | "fo
 export type MatchEventKind = "goal" | "ownGoal" | "yellow" | "red" | "substitution";
 export type MatchSide = "home" | "away";
 export interface MatchDetails {
-  source: "ESPN";
+  source: "Highlightly";
   observedAt: string;
   state: "scheduled" | "live" | "finished";
   stats: {key: MatchStatKey; home: number; away: number}[];

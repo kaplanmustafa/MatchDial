@@ -8,6 +8,7 @@ on:
     paths-ignore:
       - "data/**"
       - "scripts/**"
+      - "push-server/channel_overrides.json"
       - "*.md"
   pull_request:
     branches:

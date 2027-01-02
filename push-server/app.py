@@ -1,7 +1,7 @@
 """MatchDial remote push pilot. Tokens and auth secrets must never appear in logs."""
-import hashlib, json, os, re, secrets, time, urllib.request
+import gzip, hashlib, json, os, re, secrets, threading, time, urllib.request
 from pathlib import Path
-from flask import Flask, request, jsonify
+from flask import Flask, Response, request, jsonify
 import jwt
 from jwt import PyJWKClient
 import psycopg
@@ -11,6 +11,8 @@ import live_activity as la
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from events import observations, transition, message, ident, KINDS
+import highlightly
+from feed import Feed
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 2_000_000
@@ -56,6 +58,71 @@ def expo(path, data):
 
 def ticket_ok(ticket):
     return isinstance(ticket,dict) and ticket.get("status")=="ok" and isinstance(ticket.get("id"),str)
+
+class PgStore:
+    """Feed state and the daily request counter."""
+    def load(self):
+        with db() as c: return {r["key"]:r["value"] for r in c.execute("SELECT key,value FROM feed_state").fetchall()}
+    def save(self,key,value):
+        with db() as c: c.execute("""INSERT INTO feed_state(key,value) VALUES(%s,%s)
+            ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=now()""",(key,Jsonb(value)))
+    def take(self,day,cap):
+        # One atomic statement: parallel callers can never both take the last unit.
+        with db() as c: return c.execute("""INSERT INTO feed_usage(day,used) VALUES(%s,1)
+            ON CONFLICT(day) DO UPDATE SET used=feed_usage.used+1 WHERE feed_usage.used<%s RETURNING used""",(day,cap)).fetchone() is not None
+    def used(self,day):
+        with db() as c: row=c.execute("SELECT used FROM feed_usage WHERE day=%s",(day,)).fetchone()
+        return row["used"] if row else 0
+    def sync(self,day,used):
+        with db() as c: c.execute("""INSERT INTO feed_usage(day,used) VALUES(%s,%s)
+            ON CONFLICT(day) DO UPDATE SET used=GREATEST(feed_usage.used,excluded.used)""",(day,used))
+
+feed=Feed(PgStore(),lambda path,params:highlightly.request(path,params,os.environ["HIGHLIGHTLY_KEY"]))
+last_check=0.0
+
+def refresh_feed(limit):
+    """Returns the number of provider requests made; failures leave the stored copy in place."""
+    if not os.environ.get("HIGHLIGHTLY_KEY"): return 0
+    try:
+        with db() as c: feed.followers={r["t"] for r in c.execute("SELECT DISTINCT unnest(teams) t FROM installations WHERE expires_at>now()").fetchall()}
+        return feed.refresh(time.time(),limit)
+    except Exception as e:
+        # Type and status only: no provider body, key or URL.
+        app.logger.warning("feed refresh failed: %s %s",type(e).__name__,getattr(e,"status",""))
+        return 0
+
+def notify():
+    now=time.time();payload=feed.payload(now)
+    # Each score carries its own observation time; a stored schedule stays valid without a new request.
+    payload={**payload,"updatedAt":highlightly.iso(now),"matches":payload["matches"]+payload.pop("internationalMatches")}
+    try: queued=enqueue(payload,now)
+    except ValueError: queued=0
+    return dict(queued=queued,accepted=dispatch(),liveAccepted=dispatch_live(payload,now))
+
+def notify_quietly():
+    try: notify()
+    except Exception as e: app.logger.warning("notification pass failed: %s",type(e).__name__)
+
+@app.get("/v1/matches")
+def fixtures():
+    """Stored fixtures for the MatchDial app. At most one caller per 20 s may trigger a due refresh."""
+    global last_check
+    feed.viewed=time.time()
+    if time.monotonic()-last_check>=20 or not last_check:
+        last_check=time.monotonic()
+        if refresh_feed(2): threading.Thread(target=notify_quietly,daemon=True).start()
+    body=feed.body
+    if body is None or time.time()-body[3]>600:
+        payload=feed.payload(time.time())
+        if not payload["matches"] and not payload["internationalMatches"]: return error("not_ready",503)
+        raw=json.dumps(payload,ensure_ascii=False,separators=(",",":")).encode()
+        body=feed.body=(digest(raw.decode())[:32],raw,gzip.compress(raw,6),time.time())
+    tag,raw,packed,_=body
+    res=Response(status=304) if request.if_none_match.contains_weak(tag) else Response(raw,mimetype="application/json")
+    if res.status_code==200 and "gzip" in request.headers.get("Accept-Encoding",""):
+        res.set_data(packed);res.headers["Content-Encoding"]="gzip"
+    res.set_etag(tag,weak=True);res.headers.update({"Cache-Control":"private, no-cache","Vary":"Accept-Encoding","X-Robots-Tag":"noindex"})
+    return res
 
 @app.errorhandler(ValueError)
 def invalid(_): return error("invalid_request",400)
@@ -278,12 +345,11 @@ def receipts():
 @app.post("/internal/tick")
 def tick():
     authorized_worker()
-    payload=body()
-    # A stale feed must not block processing receipts from previous runs.
-    try: queued=enqueue(payload,time.time())
-    except ValueError: queued=0
-    sent=dispatch();receipts()
-    return jsonify(queued=queued,accepted=sent,liveAccepted=dispatch_live(payload,time.time()))
+    made=refresh_feed(20)
+    sent=notify();receipts()
+    now=time.time();day=time.strftime("%Y-%m-%d",time.gmtime(now))
+    # The worker keeps calling while a match is on, and while a first load is incomplete.
+    return jsonify(requests=made,used=feed.store.used(day),again=feed.active(now) or made>=20,**sent)
 
 if __name__=="__main__":
     init()

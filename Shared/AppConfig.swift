@@ -15,7 +15,7 @@ enum AppConfig {
            !value.contains("KULLANICI_ADIN") {
             return value
         }
-        return "https://raw.githubusercontent.com/KULLANICI_ADIN/matchdial-ios/main/data/matches.json"
+        return "https://matchdial-push-kaplan.onrender.com/v1/matches"
     }()
 
     static var sharedDefaults: UserDefaults {

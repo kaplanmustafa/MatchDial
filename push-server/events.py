@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import re
 
 ID = re.compile(r"^[a-zA-Z0-9_-]{1,160}$")
-SOURCES = {"ESPN", "API-Football"}
+SOURCES = {"Highlightly"}
 KINDS = {"start", "score", "end"}
 
 def timestamp(s):

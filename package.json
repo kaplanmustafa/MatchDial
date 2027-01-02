@@ -8,17 +8,17 @@
     "ios": "expo run:ios",
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
-    "validate:data": "python3 -c \"import json; d=json.load(open('data/matches.json')); assert 'matches' in d and len(d['matches']) > 0; print('OK', len(d['matches']), 'matches')\"",
-    "validate:scripts": "python3 -m py_compile scripts/update_matches.py",
+    "validate:data": "python3 -c \"import json; d=json.load(open('push-server/channel_overrides.json')); assert d['leagueDefaults']['super_lig']['channel']; print('OK channels')\"",
+    "validate:scripts": "python3 -m py_compile scripts/tick.py push-server/teams.py push-server/highlightly.py push-server/feed.py",
     "check": "npm run typecheck && npm run validate:data && npm run validate:scripts && npm run test:fixtures && npm run test:design && npm run test:reminders && npm run test:center && npm run test:wearables && npm run test:profiles && npm run test:push && npm run test:push-server",
     "test:fixtures": "node --experimental-strip-types --test tests/fixtures.test.mjs tests/match-filters.test.mjs",
     "test:design": "node --experimental-strip-types --test tests/design-system.test.mjs tests/team-colors.test.mjs",
     "test:reminders": "node --experimental-strip-types --test tests/reminders.test.mjs",
-    "test:center": "node --experimental-strip-types --test tests/match-center.test.mjs && python3 -m unittest discover -s tests -p 'test_team_context.py' && python3 -m unittest discover -s tests -p 'test_international_feed.py' && python3 -m unittest discover -s tests -p 'test_match_details.py' && node --experimental-strip-types --test tests/match-details.test.mjs",
+    "test:center": "node --experimental-strip-types --test tests/match-center.test.mjs tests/match-details.test.mjs",
     "test:wearables": "node --experimental-strip-types --test tests/wearables.test.mjs",
     "test:profiles": "node --experimental-strip-types --test tests/team-profile.test.mjs",
     "test:push": "node --experimental-strip-types --test tests/remote-push.test.mjs",
-    "test:push-server": "python3 -m unittest discover -s push-server -p 'test_events.py' && python3 -m unittest discover -s push-server -p 'test_live_activity.py'"
+    "test:push-server": "python3 -m unittest discover -s push-server -p 'test_events.py' && python3 -m unittest discover -s push-server -p 'test_live_activity.py' && python3 -m unittest discover -s push-server -p 'test_feed.py'"
   },
   "dependencies": {
     "@bacons/apple-targets": "^5.0.0",

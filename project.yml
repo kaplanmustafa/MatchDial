@@ -55,7 +55,7 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         AppGroupID: "group.com.example.matchdial"
-        RemoteMatchesURL: "https://raw.githubusercontent.com/KULLANICI_ADIN/matchdial-ios/main/data/matches.json"
+        RemoteMatchesURL: "https://matchdial-push-kaplan.onrender.com/v1/matches"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.matchdial
@@ -97,7 +97,7 @@ targets:
           - ar
           - ja
         AppGroupID: "group.com.example.matchdial"
-        RemoteMatchesURL: "https://raw.githubusercontent.com/KULLANICI_ADIN/matchdial-ios/main/data/matches.json"
+        RemoteMatchesURL: "https://matchdial-push-kaplan.onrender.com/v1/matches"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
