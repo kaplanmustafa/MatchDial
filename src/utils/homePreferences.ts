@@ -19,6 +19,6 @@ export function shortcutRoute(url:string):"next"|"standings"|null{
 
 
 export function activityMatchRoute(url:string):string|null {
-  const match=/^matchdial:\/\/match\/([A-Za-z0-9_-]{1,128})\/?$/.exec(url);
+  const match=/^matchdial:\/\/match\/([A-Za-z0-9_-]{1,160})\/?$/.exec(url);
   return match?.[1]??null;
 }

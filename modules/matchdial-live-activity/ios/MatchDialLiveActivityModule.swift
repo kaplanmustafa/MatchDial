@@ -82,6 +82,7 @@ private actor LiveDelivery {
     static let shared = LiveDelivery()
     private var observers: [String: Task<Void, Never>] = [:]
     private var accepted: Set<String> = []
+    private var stopped: Set<String> = []
 
     private func send(_ method: String, activity: MatchActivity, token: Data? = nil) async -> Bool {
         do {
@@ -107,8 +108,15 @@ private actor LiveDelivery {
     }
     func observe(_ activity: MatchActivity) {
         guard observers[activity.id] == nil else { return }
+        stopped.remove(activity.id)
         observers[activity.id] = Task {
-            if let token = activity.pushToken { await register(activity, token: token) }
+            if let token = activity.pushToken {
+                await register(activity, token: token)
+                if !accepted.contains(activity.id) && !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 10_000_000_000)
+                    await register(activity, token: token)
+                }
+            }
             for await token in activity.pushTokenUpdates {
                 guard !Task.isCancelled else { break }
                 await register(activity, token: token)
@@ -121,7 +129,8 @@ private actor LiveDelivery {
     }
     func stop(_ activity: MatchActivity) {
         let observer = observers.removeValue(forKey: activity.id)
-        guard observer != nil || accepted.contains(activity.id) else { return }
+        guard !stopped.contains(activity.id), observer != nil || accepted.contains(activity.id) || activity.pushToken != nil else { return }
+        stopped.insert(activity.id)
         observer?.cancel()
         accepted.remove(activity.id)
         Task { _ = await send("DELETE", activity: activity) }

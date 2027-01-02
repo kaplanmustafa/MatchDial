@@ -1,8 +1,5 @@
 """ActivityKit APNs payloads. Never send Expo tokens through this transport."""
 import os, time, re, threading
-import jwt
-import httpx
-from events import observations
 
 TOPIC = "com.kaplanmustafa.matchdial.push-type.liveactivity"
 APPLE_EPOCH = 978307200
@@ -16,6 +13,7 @@ def configured():
     except Exception: return False
 
 def provider_token():
+    import jwt
     global _cached
     with _key_lock:
         now=int(time.time())
