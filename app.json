@@ -2,7 +2,7 @@
   "expo": {
     "name": "MatchDial",
     "slug": "matchdial",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -33,7 +33,8 @@
       "entitlements": {
         "com.apple.security.application-groups": [
           "group.com.kaplanmustafa.matchdial"
-        ]
+        ],
+        "aps-environment": "production"
       }
     },
     "android": {
@@ -46,7 +47,6 @@
     "plugins": [
       "expo-localization",
       "@bacons/apple-targets",
-      "./plugins/withLocalNotificationsOnly",
       "expo-notifications",
       [
         "expo-calendar",

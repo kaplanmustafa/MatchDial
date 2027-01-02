@@ -6,6 +6,7 @@ import {
   Linking,
   Modal,
   Pressable,
+  Platform,
   RefreshControl,
   ScrollView,
   Share,
@@ -27,6 +28,7 @@ import { profileLabel } from "./src/i18n/profileLabels";
 import { ALERT_KINDS, AlertKind, sanitizeAlertKinds, teamUpcoming, teamResults, headToHead, validFixturePayload } from "./src/utils/teamProfile";
 import { centerLabel } from "./src/i18n/centerLabels";
 import { hasScore, isLive, liveWindow, recentFinished, scoreEvents, teamForm, teamStanding, withTeamContext } from "./src/utils/matchCenter";
+import { sendRemotePushTest } from "./src/utils/remotePushTest";
 import { showForegroundScoreAlerts } from "./src/utils/scoreAlerts";
 import { WatchSetup } from "./src/components/WatchSetup";
 import { StandingsScreen } from "./src/components/StandingsScreen";
@@ -218,6 +220,9 @@ function MatchDialApp() {
   const [selectedSnapshot, setSelectedMatch] = useState<MatchItem | null>(null);
   const selectedMatch = selectedSnapshot ? payload.matches.find(m=>m.id===selectedSnapshot.id)??selectedSnapshot:null;
   const [scoreAlerts,setScoreAlerts]=useState(false);
+  const [pushTestBusy,setPushTestBusy]=useState(false);
+  const pushTestLock=useRef(false);
+  const lastPushTest=useRef(0);
   const [alertKinds,setAlertKinds]=useState<AlertKind[]>([...ALERT_KINDS]);
   const [selectedTeam,setSelectedTeam]=useState<TeamInfo|null>(null);
   const [pendingMatchId,setPendingMatchId]=useState<string|null>(null);
@@ -372,6 +377,16 @@ function MatchDialApp() {
       void showForegroundScoreAlerts(scoreEvents(previous.matches,payload.matches,favorites,Date.now()).filter(event=>alertKinds.includes(event.kind)),lang).catch(()=>{});
     }
   },[hydrated,scoreAlerts,payload,favorites,lang,alertKinds]);
+  const runPushTest=async()=>{
+    if(pushTestLock.current)return;
+    if(Date.now()-lastPushTest.current<60000){Alert.alert("MatchDial",lang==="tr"?"Yeni test için bir dakika bekle.":"Wait one minute before testing again.");return;}
+    pushTestLock.current=true;setPushTestBusy(true);lastPushTest.current=Date.now();
+    try{
+      const result=await sendRemotePushTest(lang);
+      const message=result==="accepted"?(lang==="tr"?"Expo test bildirimini kabul etti. Bildirim geldiğinde teslimat doğrulanmış olur.":"Expo accepted the test. Delivery is confirmed only when the notification arrives."):result==="permission"?e("permission"):(lang==="tr"?"Test gönderilemedi. Bağlantını ve bildirim izinlerini kontrol et.":"Test could not be sent. Check your connection and notification permissions.");
+      Alert.alert("MatchDial",message);
+    }finally{pushTestLock.current=false;setPushTestBusy(false);}
+  };
   const toggleScoreAlerts=async()=>{
     try{
       if(!scoreAlerts&&!(await requestReminderPermission())){Alert.alert(cl("alerts"),e("permission"));return;}
@@ -713,6 +728,10 @@ function MatchDialApp() {
           <View style={s.divider}/>
           <Pressable accessibilityRole="switch" accessibilityState={{checked:scoreAlerts}} onPress={()=>{void toggleScoreAlerts()}} style={s.disclosure}><Text style={s.body}>{cl("alerts")}</Text>{icon(scoreAlerts?"check":"circle",scoreAlerts?ui.accent:ui.textSecondary)}</Pressable>
           <Text style={s.caption}>{pl("pushHint")}</Text>
+          {Platform.OS==="ios"&&<View style={s.controls}>
+            <Pressable accessibilityRole="button" accessibilityState={{disabled:pushTestBusy,busy:pushTestBusy}} disabled={pushTestBusy} onPress={()=>void runPushTest()} style={s.disclosure}><Text style={[s.body,s.accent]}>{lang==="tr"?(pushTestBusy?"Test gönderiliyor…":"Uzaktan bildirimi test et"):(pushTestBusy?"Sending test…":"Test remote notification")}</Text>{icon("bell")}</Pressable>
+            <Text style={s.caption}>{lang==="tr"?"Yalnızca bu cihaza bir test bildirimi gönderir. Otomatik uzaktan skor bildirimleri henüz aktif değil.":"Sends a test to this device only. Automatic remote score alerts are not active yet."}</Text>
+          </View>}
           {scoreAlerts&&<View style={s.controls}><Text style={s.caption}>{pl("alertTypes")}</Text>{ALERT_KINDS.map(kind=><Pressable key={kind} accessibilityRole="checkbox" accessibilityState={{checked:alertKinds.includes(kind)}} onPress={()=>void toggleAlertKind(kind)} style={s.disclosure}><Text style={s.body}>{cl(kind)}</Text>{icon(alertKinds.includes(kind)?"check":"circle",alertKinds.includes(kind)?ui.accent:ui.textSecondary)}</Pressable>)}</View>}
         </View>
         <View style={[s.card,s.cardPadding]}>
