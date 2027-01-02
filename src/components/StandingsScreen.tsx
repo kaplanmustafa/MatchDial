@@ -52,6 +52,13 @@ export function StandingsScreen({
   const resultLabel = (result: string) => w(result === "W" ? "wins" : result === "D" ? "draws" : "losses");
   const resultShort = (result: string) =>
     lang === "tr" ? (result === "W" ? "G" : result === "D" ? "B" : "M") : result === "W" ? "W" : result === "D" ? "D" : "L";
+  const maxRank = rows.reduce((m, r) => Math.max(m, r.rank), 0);
+  const zoneColor = (rank: number) => {
+    if (rank <= 2) return p.accent;
+    if (rank <= 4) return "#3B82F6";
+    if (maxRank >= 16 && rank >= maxRank - 2) return "#DC2626";
+    return "transparent";
+  };
 
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: x.md, paddingBottom: x.xl * 2 + x.md, gap: x.sm }}>
@@ -98,6 +105,8 @@ export function StandingsScreen({
                   paddingHorizontal: x.sm,
                   paddingVertical: x.xs,
                   backgroundColor: active ? p.accentSoft : p.surface,
+                  borderLeftWidth: 3,
+                  borderLeftColor: zoneColor(row.rank),
                 }}
               >
                 <Text
@@ -174,6 +183,20 @@ export function StandingsScreen({
           );
         })}
         {!rows.length && <Text style={[t.caption, { color: p.textSecondary, padding: x.md }]}>{centerLabel(lang, "missing")}</Text>}
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: x.sm, paddingHorizontal: x.xs }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: p.accent }} />
+          <Text style={[t.caption, { color: p.textSecondary }]}>{lang === "tr" ? "ŞL (1–2)" : "UCL (1–2)"}</Text>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#3B82F6" }} />
+          <Text style={[t.caption, { color: p.textSecondary }]}>{lang === "tr" ? "Avrupa (3–4)" : "Europe (3–4)"}</Text>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#DC2626" }} />
+          <Text style={[t.caption, { color: p.textSecondary }]}>{lang === "tr" ? "Düşme Hattı" : "Relegation"}</Text>
+        </View>
       </View>
     </ScrollView>
   );
