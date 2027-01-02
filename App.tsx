@@ -22,11 +22,12 @@ import * as Localization from "expo-localization";
 import { StatusBar } from "expo-status-bar";
 import seedMatches from "./data/matches.json";
 import teamContext from "./data/team_context.json";
+import { MatchCenterDetails } from "./src/components/MatchCenterDetails";
 import { WidgetStudio } from "./src/components/WidgetStudio";
 import { profileLabel } from "./src/i18n/profileLabels";
 import { ALERT_KINDS, AlertKind, sanitizeAlertKinds, teamUpcoming, teamResults, headToHead, validFixturePayload } from "./src/utils/teamProfile";
 import { centerLabel } from "./src/i18n/centerLabels";
-import { hasScore, isLive, liveWindow, recentFinished, scoreEvents, teamForm, teamStanding, withTeamContext } from "./src/utils/matchCenter";
+import { hasScore, isLive, liveWindow, recentFinished, scoreEvents, teamStanding, withTeamContext } from "./src/utils/matchCenter";
 import { automaticPushAvailable, disableAutomaticPush, enrollAutomaticPush, syncAutomaticPush, PushStatus } from "./src/utils/automaticPush";
 import { showForegroundScoreAlerts } from "./src/utils/scoreAlerts";
 import { WatchSetup } from "./src/components/WatchSetup";
@@ -832,15 +833,16 @@ function MatchDialApp() {
               {settingRow(t(lang,"channel"),selectedMatch.channel+(selectedMatch.isFreeToAir?" · "+t(lang,"free_to_air"):""))}
               {selectedMatch.stadium&&settingRow(t(lang,"stadium"),selectedMatch.stadium)}
               {selectedMatch.status==="live"&&<Text style={s.caption}>{isLive(selectedMatch,now)&&selectedMatch.scoreUpdatedAt?cl("freshness")+": "+formatTimeTR(selectedMatch.scoreUpdatedAt)+(selectedMatch.scoreSource?" · "+selectedMatch.scoreSource:""):cl("stale")}</Text>}
+              <MatchCenterDetails key={selectedMatch.id} match={selectedMatch} payload={payload} now={now} palette={ui} lang={lang}/>
               <View>
-                <Pressable accessibilityRole="button" accessibilityState={{expanded:formExpanded}} onPress={()=>setFormExpanded(v=>!v)} style={s.disclosure}><Text style={s.body}>{cl("form")} · {cl("standing")}</Text>{icon(formExpanded?"down":"chevron")}</Pressable>
+                <Pressable accessibilityRole="button" accessibilityState={{expanded:formExpanded}} onPress={()=>setFormExpanded(v=>!v)} style={s.disclosure}><Text style={s.body}>{cl("standing")}</Text>{icon(formExpanded?"down":"chevron")}</Pressable>
                 {formExpanded&&<View style={{gap:DS.spacing.sm}}>
                   {[selectedMatch.homeTeam,selectedMatch.awayTeam].map(team=>{
-                    const results=teamForm(payload,team.id), standing=teamStanding(payload,team.id);
+                    const standing=teamStanding(payload,team.id);
                     return <View key={team.id} style={{gap:DS.spacing.xs}}>
                       <Text style={s.headline}>{team.name}</Text>
                       {standing&&settingRow(cl("standing"),"#"+standing.rank+" · "+standing.points+" "+cl("points"))}
-                      {results.length>0?<View style={s.formRow}>{results.map(r=><View key={r.id} style={s.formCell} accessible accessibilityLabel={r.opponent+" "+r.teamScore+" – "+r.opponentScore}><Text style={s.body}>{r.teamScore}–{r.opponentScore}</Text><Text style={s.centerCaption} numberOfLines={1}>{r.opponent}</Text></View>)}</View>:<Text style={s.caption}>{cl("missing")}</Text>}
+                      {!standing&&<Text style={s.caption}>{cl("missing")}</Text>}
                     </View>;
                   })}
                   {payload.contextAsOf&&<Text style={s.caption}>{cl("context")}: {payload.contextSource??""} · {payload.contextAsOf}</Text>}
@@ -852,7 +854,6 @@ function MatchDialApp() {
                 {headToHead(payload,selectedMatch.homeTeam,selectedMatch.awayTeam,Math.min(now,Date.parse(selectedMatch.kickoffUTC)-1)).length?headToHead(payload,selectedMatch.homeTeam,selectedMatch.awayTeam,Math.min(now,Date.parse(selectedMatch.kickoffUTC)-1)).map(r=><View key={r.id} style={s.settingRow}><Text style={[s.caption,s.flex]}>{date(r.kickoffUTC)} · {r.homeAway==="home"?selectedMatch.homeTeam.shortName:selectedMatch.awayTeam.shortName} – {r.homeAway==="home"?selectedMatch.awayTeam.shortName:selectedMatch.homeTeam.shortName}</Text><Text style={s.body}>{r.homeAway==="home"?r.teamScore:r.opponentScore}–{r.homeAway==="home"?r.opponentScore:r.teamScore}</Text></View>):<Text style={s.caption}>{pl("noMeetings")}</Text>}
                 <Text style={s.caption}>{pl("meetingsHint")}</Text></View>}
               </View>
-              <Text style={s.caption}>{cl("statsMissing")}</Text>
               <View style={s.divider}/>
               <Pressable accessibilityRole="button" disabled={actionBusy} onPress={()=>{void calendarAction(selectedMatch)}} style={[s.disclosure,s.inline]}>
                 {icon("calendar")}<Text style={[s.body,s.flex]}>{e("calendar")}</Text>{icon("chevron")}

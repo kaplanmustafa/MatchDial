@@ -43,6 +43,7 @@ export interface MatchItem {
   displayClock?: string | null;
   scoreUpdatedAt?: string;
   scoreSource?: string;
+  details?: MatchDetails;
 }
 
 export interface TeamStanding {
@@ -68,4 +69,17 @@ export interface MatchesPayload {
   standings?: Record<string, TeamStanding>;
   contextAsOf?: string;
   contextSource?: string;
+}
+
+
+export type MatchStatKey = "possession" | "shots" | "onTarget" | "corners" | "fouls" | "yellow" | "red" | "offsides";
+export type MatchEventKind = "goal" | "ownGoal" | "yellow" | "red" | "substitution";
+export type MatchSide = "home" | "away";
+export interface MatchDetails {
+  source: "ESPN";
+  observedAt: string;
+  state: "scheduled" | "live" | "finished";
+  stats: {key: MatchStatKey; home: number; away: number}[];
+  events: {kind: MatchEventKind; side: MatchSide; minute: string; player?: string}[];
+  lineups: Partial<Record<MatchSide, {name: string; number?: string}[]>>;
 }
