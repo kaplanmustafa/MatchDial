@@ -626,7 +626,7 @@ function MatchDialApp() {
     return date(m.kickoffUTC);
   };
 
-  const glass = (radius: number, strong=false) => <GlassBackdrop palette={ui} dark={isDark} reduced={reducedTransparency} radius={radius} strong={strong}/>;
+  const glass = (radius: number, strong=false, liquid=false) => <GlassBackdrop palette={ui} dark={isDark} reduced={reducedTransparency} radius={radius} strong={strong} liquid={liquid}/>;
   const icon = (name: IconName, color = ui.textSecondary) => <Icon name={name} color={color}/>;
   const iconButton = (name: IconName, label: string, action: () => void, disabled = false) =>
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={action} style={s.iconButton}>
@@ -686,7 +686,7 @@ function MatchDialApp() {
         {glass(DS.radius.lg)}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
         {filters.map(f=><Pressable key={f.id} accessibilityRole="button" accessibilityState={{selected:filter===f.id}} onPress={()=>{setFilter(f.id);if(f.id==="today"){setCalendarMode("list");setCalendarDay(null)}}} style={[s.chip,filter===f.id&&s.activeControl]}>
-          <Text style={[filter===f.id?s.caption:s.glassCaption,filter===f.id&&s.accent]}>{f.id==="my_team"&&selectedWidgetTeamName?selectedWidgetTeamName:f.label}</Text>
+          <Text numberOfLines={1} style={[filter===f.id?s.caption:s.glassCaption,filter===f.id&&s.accent]}>{f.id==="my_team"&&selectedWidgetTeamName?selectedWidgetTeamName:f.label}</Text>
         </Pressable>)}
         </ScrollView>
       </View>
@@ -704,12 +704,12 @@ function MatchDialApp() {
       {showDate&&<Text style={s.dateHeading}>{dayHeading(m.kickoffUTC)}</Text>}
       <Pressable accessibilityRole="button" accessibilityLabel={m.homeTeam.name+" – "+m.awayTeam.name+" "+formatTimeTR(m.kickoffUTC)} onPress={()=>openMatch(m)} style={({pressed})=>[s.card,s.matchRow,pressed&&s.pressed]}>
         <View style={s.matchTeams}>
-          <View style={s.inline}>{teamMark(m.homeTeam)}<Text style={[s.body,s.flex]} numberOfLines={2}>{m.homeTeam.name}</Text>{score(m)&&<Text style={s.body}>{m.homeScore}</Text>}</View>
-          <View style={s.inline}>{teamMark(m.awayTeam)}<Text style={[s.body,s.flex]} numberOfLines={2}>{m.awayTeam.name}</Text>{score(m)&&<Text style={s.body}>{m.awayScore}</Text>}</View>
+          <View style={s.inline}>{teamMark(m.homeTeam)}<Text style={[s.body,s.flex]} numberOfLines={2}>{m.homeTeam.name}</Text>{score(m)&&<Text numberOfLines={1} style={[s.body,s.scoreText]}>{m.homeScore}</Text>}</View>
+          <View style={s.inline}>{teamMark(m.awayTeam)}<Text style={[s.body,s.flex]} numberOfLines={2}>{m.awayTeam.name}</Text>{score(m)&&<Text numberOfLines={1} style={[s.body,s.scoreText]}>{m.awayScore}</Text>}</View>
           <Text style={s.caption} numberOfLines={1}>{t(lang,"league_"+m.league)}</Text>
         </View>
         <View style={s.matchRight}>
-          <Text style={s.rowTime}>{formatTimeTR(m.kickoffUTC)}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={s.rowTime}>{formatTimeTR(m.kickoffUTC)}</Text>
           <Text style={s.rightCaption} numberOfLines={2}>{m.channel==="Yayın bekleniyor"?t(lang,"channel_unconfirmed"):shortChannel(m.channel)}</Text>
           {m.isFreeToAir&&<Text style={s.rightCaption}>{t(lang,"free_to_air")}</Text>}
           {isLive(m,now)&&<Text style={[s.rightCaption,s.accent]}>{statusText(m)}</Text>}
@@ -829,7 +829,7 @@ function MatchDialApp() {
               <View style={{gap:DS.spacing.xs}}>
                 <Text style={s.headline}>{pl("results")}</Text>
                 {payload.contextAsOf&&<Text style={s.caption}>{pl("source")}: {[payload.contextSource,payload.contextAsOf].filter(Boolean).join(" · ")}</Text>}
-                {teamResults(payload,selectedTeam.id,now).length?teamResults(payload,selectedTeam.id,now).map(r=><View key={r.id} style={[s.card,s.cardPadding,s.between]}><View style={s.flex}><Text style={s.body}>{r.opponent}</Text><Text style={s.caption}>{date(r.kickoffUTC)} · {t(lang,"league_"+r.league)}</Text></View><Text style={[s.headline,r.result==="W"&&s.accent]}>{r.teamScore}–{r.opponentScore}</Text></View>):<Text style={s.caption}>{cl("missing")}</Text>}
+                {teamResults(payload,selectedTeam.id,now).length?teamResults(payload,selectedTeam.id,now).map(r=><View key={r.id} style={[s.card,s.cardPadding,s.between]}><View style={s.flex}><Text style={s.body}>{r.opponent}</Text><Text style={s.caption}>{date(r.kickoffUTC)} · {t(lang,"league_"+r.league)}</Text></View><Text numberOfLines={1} style={[s.headline,s.scoreText,r.result==="W"&&s.accent]}>{r.teamScore}–{r.opponentScore}</Text></View>):<Text style={s.caption}>{cl("missing")}</Text>}
               </View>
               {primary(widgetTeamId===selectedTeam.id?pl("widgetSelected"):pl("widget"),()=>void selectWidgetTeam(selectedTeam.id),"check",widgetTeamId===selectedTeam.id)}
             </ScrollView>
@@ -881,10 +881,15 @@ function MatchDialApp() {
           </SafeAreaView>}
         </View>
       </Modal>
-      <View style={[s.tabBar,{bottom:insets.bottom+DS.spacing.xs}]}>{glass(DS.radius.xl)}
-        {([{id:"matches",icon:"calendar"},{id:"teams",icon:"users"},{id:"standings",icon:"trophy"},{id:"settings",icon:"settings"}] as const).map(item=><Pressable key={item.id} accessibilityRole="tab" accessibilityState={{selected:tab===item.id}} onPress={()=>setTab(item.id)} style={[s.tabItem,tab===item.id&&s.activeControl]}>
-          {icon(item.icon,tab===item.id?ui.accent:ui.glassText)}<Text numberOfLines={1} style={[s.glassCaption,{textAlign:"center"},tab===item.id&&s.accent]}>{item.id==="standings"?wl("standings"):t(lang,"tab_"+item.id)}</Text>
-        </Pressable>)}
+      <View style={[s.tabBar,{bottom:Math.max(insets.bottom,DS.spacing.xs)}]}>
+        {glass(DS.radius.pill,false,true)}
+        {([{id:"matches",icon:"calendar"},{id:"teams",icon:"users"},{id:"standings",icon:"trophy"},{id:"settings",icon:"settings"}] as const).map(item=>{
+          const active=tab===item.id;
+          return <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{selected:active}} onPress={()=>setTab(item.id)} style={({pressed})=>[s.tabItem,active&&(isDark?s.tabActiveDark:s.tabActiveLight),pressed&&s.pressed]}>
+            {icon(item.icon,active?ui.accent:ui.textPrimary)}
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[s.tabLabel,active&&s.accent]}>{item.id==="standings"?wl("standings"):t(lang,"tab_"+item.id)}</Text>
+          </Pressable>;
+        })}
       </View>
     </SafeAreaView>;
 }
@@ -893,13 +898,13 @@ export default function App() { return <AppErrorBoundary><SafeAreaProvider><Matc
 function makeStyles(p:Palette) {
   const {spacing:x,radius:r,typography:type,size}=DS;
   return StyleSheet.create({
-    safe:{flex:1,backgroundColor:p.canvas},flex:{flex:1},
+    safe:{flex:1,backgroundColor:p.canvas},flex:{flex:1,minWidth:0},
     title:{...type.title,color:p.textPrimary},headline:{...type.headline,color:p.textPrimary,flexShrink:1},
     body:{...type.body,color:p.textPrimary,flexShrink:1},caption:{...type.caption,color:p.textSecondary,flexShrink:1},
     glassCaption:{...type.caption,color:p.glassText},centerCaption:{...type.caption,color:p.textSecondary,textAlign:"center"},rightCaption:{...type.caption,color:p.textSecondary,textAlign:"right"},accent:{color:p.accent},
     header:{flexDirection:"row",alignItems:"center",gap:x.sm,paddingHorizontal:x.md,paddingVertical:x.sm},
     content:{paddingHorizontal:x.md,paddingBottom:x.xl+x.xl+x.sm},
-    screenStack:{gap:x.md},controls:{gap:x.xs},card:{backgroundColor:p.surface,borderWidth:1,borderColor:p.border,borderRadius:r.lg},
+    screenStack:{gap:x.md},controls:{gap:x.xs},card:{backgroundColor:p.surface,borderWidth:1,borderColor:p.border,borderRadius:r.lg,overflow:"hidden"},
     cardPadding:{padding:x.sm,gap:x.sm},hero:{padding:x.md,gap:x.sm},
     between:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:x.xs},
     inline:{flexDirection:"row",alignItems:"center",gap:x.xs},
@@ -920,7 +925,7 @@ function makeStyles(p:Palette) {
     activeControl:{backgroundColor:p.accentSoft},activeBorder:{borderColor:p.accent},
     dateHeading:{...type.caption,color:p.textSecondary,marginTop:x.md,marginBottom:x.xs},
     matchRow:{flexDirection:"row",alignItems:"center",padding:x.sm,gap:x.sm,marginBottom:x.xs},
-    matchTeams:{flex:1,gap:x.xs},matchRight:{width:x.xl+x.lg,alignItems:"flex-end",gap:x.xs},
+    matchTeams:{flex:1,minWidth:0,gap:x.xs},matchRight:{minWidth:76,maxWidth:112,flexShrink:0,alignItems:"flex-end",gap:x.xs},scoreText:{flexShrink:0,minWidth:20,textAlign:"right",fontVariant:["tabular-nums"]},
     rowTime:{...type.headline,color:p.textPrimary,fontVariant:["tabular-nums"],textAlign:"right"},
     empty:{paddingVertical:x.lg,gap:x.xs},teamRow:{flexDirection:"row",alignItems:"center",gap:x.xs,padding:x.xs,marginTop:x.xs},
     teamSelect:{minHeight:size.target,paddingHorizontal:x.xs},
@@ -935,11 +940,13 @@ function makeStyles(p:Palette) {
     primaryText:{...type.body,color:p.onAccent,textAlign:"center",flexShrink:1},pressed:{opacity:0.82},disabled:{opacity:0.65},
     modalBackdrop:{flex:1,backgroundColor:"rgba(0,0,0,0.45)",justifyContent:"flex-end"},
     sheet:{borderTopLeftRadius:r.xl,borderTopRightRadius:r.xl,maxHeight:"88%",overflow:"hidden"},
-    sheetContent:{padding:x.md,gap:x.md},
+    sheetContent:{padding:x.md,paddingBottom:x.lg,gap:x.md},
     disclosure:{minHeight:size.target,flexDirection:"row",alignItems:"center",justifyContent:"space-between"},
-    formRow:{flexDirection:"row",gap:x.xs},formCell:{flex:1,alignItems:"center",paddingVertical:x.xs,gap:x.xs,borderRadius:r.sm,backgroundColor:p.surfaceElevated},
-    tabBar:{position:"absolute",bottom:x.xs,left:x.md,right:x.md,borderRadius:r.xl,padding:x.xs,flexDirection:"row",gap:x.xs},
-    tabItem:{flex:1,minHeight:size.target+x.xs,justifyContent:"center",alignItems:"center",borderRadius:r.lg,gap:x.xs,paddingVertical:x.xs},
+    formRow:{flexDirection:"row",gap:x.xs},formCell:{flex:1,minWidth:0,alignItems:"center",paddingVertical:x.xs,paddingHorizontal:4,gap:x.xs,borderRadius:r.sm,backgroundColor:p.surfaceElevated,overflow:"hidden"},
+    tabBar:{position:"absolute",bottom:x.xs,left:x.sm,right:x.sm,borderRadius:r.pill,padding:6,flexDirection:"row",gap:4,shadowColor:"#000",shadowOffset:{width:0,height:10},shadowOpacity:0.28,shadowRadius:22,elevation:10},
+    tabItem:{flex:1,minWidth:0,minHeight:size.target+4,justifyContent:"center",alignItems:"center",borderRadius:r.pill,gap:2,paddingVertical:6,paddingHorizontal:4,overflow:"hidden"},
+    tabActiveDark:{backgroundColor:"rgba(255,255,255,0.14)",borderWidth:StyleSheet.hairlineWidth,borderColor:"rgba(255,255,255,0.22)"},
+    tabActiveLight:{backgroundColor:"rgba(255,255,255,0.68)",borderWidth:StyleSheet.hairlineWidth,borderColor:"rgba(255,255,255,0.92)"},
+    tabLabel:{...type.caption,color:p.textPrimary,textAlign:"center",fontWeight:"600",width:"100%"},
   });
 }
-
