@@ -51,6 +51,8 @@ import { filterFixtures, istanbulDay, upcomingFixtures, CalendarMode, calendarFi
 import { isDerbyMatch, isHighlightMatch, sanitizeTrackedIds } from "./src/utils/matchHighlights";
 import { activeFilterCount, applyMatchFilters, followedLeaguesApply, MATCH_SCOPES, MatchFilters, MatchScope, NO_FILTERS, startView } from "./src/utils/matchFilters";
 import { MatchFilterSheet } from "./src/components/MatchFilterSheet";
+import { TeamMark } from "./src/components/TeamMark";
+import { independenceNotice } from "./src/i18n/legalLabels";
 import { filterLabel, FilterLabel } from "./src/i18n/filterLabels";
 
 const REMOTE_URL = "https://raw.githubusercontent.com/kaplanmustafa/MatchDial/main/data/matches.json";
@@ -671,10 +673,7 @@ function MatchDialApp() {
       {count>0&&<View pointerEvents="none" style={s.badge}><Text allowFontScaling={false} style={s.badgeText}>{count}</Text></View>}
     </Pressable>;
 
-  const teamMark = (team: TeamInfo, large = false) =>
-    <View style={[s.teamMark, large && s.teamMarkLarge]}>
-      <Text style={large ? s.markLargeText : s.markText} numberOfLines={1} adjustsFontSizeToFit>{team.shortName||team.name.slice(0,3).toUpperCase()}</Text>
-    </View>;
+  const teamMark = (team: TeamInfo, large = false) => <TeamMark team={team} palette={ui} large={large}/>;
 
   const searchField = (value: string, change: (v:string)=>void, placeholder:string, autoFocus=false) =>
     <View style={s.search}>
@@ -848,6 +847,7 @@ function MatchDialApp() {
         <View style={[s.card,s.cardPadding]}><Pressable accessibilityRole="button" accessibilityState={{expanded:studioExpanded}} onPress={()=>setStudioExpanded(v=>!v)} style={s.disclosure}><Text style={s.headline}>{cl("studio")}</Text>{icon(studioExpanded?"down":"chevron")}</Pressable>
           {studioExpanded&&<WidgetStudio palette={ui} lang={lang} matches={sortedUpcoming} teamId={widgetTeamId} dark={isDark} now={now}/>}
           {!studioExpanded&&<Text style={s.caption}>{cl("studioHint")}</Text>}</View>
+        <Text style={s.caption}>{independenceNotice(lang)}</Text>
       </ScrollView>}
       <MatchFilterSheet visible={filterOpen} palette={ui} dark={isDark} reduced={reducedTransparency} lang={lang} filters={filters} leagues={filterLeagues} teamName={widgetTeamId?selectedWidgetTeamName:null} resultCount={displayMatches.length+(showHero?1:0)} followedCount={homePrefs.leagues.length} onChange={setFilters} onFollowedLeagues={()=>{setFilterOpen(false);setHomeExpanded(true);setTab("settings")}} onClose={()=>setFilterOpen(false)}/>
       <Modal visible={!!selectedTeam||!!selectedMatch} transparent animationType="slide" onRequestClose={()=>{setSelectedTeam(null);setSelectedMatch(null)}}>
@@ -956,9 +956,6 @@ function makeStyles(p:Palette) {
     boardTeam:{flex:1,gap:x.xs,alignItems:"center"},teamName:{...type.body,color:p.textPrimary,textAlign:"center"},
     boardCenter:{flex:1.2,alignItems:"center",gap:x.xs},
     boardTime:{...type.title,color:p.textPrimary,fontVariant:["tabular-nums"],textAlign:"center"},
-    teamMark:{width:size.mark,height:size.mark,borderRadius:r.sm,alignItems:"center",justifyContent:"center",backgroundColor:p.surfaceElevated},
-    teamMarkLarge:{width:size.heroMark,height:size.heroMark,borderRadius:r.md},
-    markText:{...type.caption,color:p.textPrimary,textAlign:"center"},markLargeText:{...type.body,color:p.textPrimary,textAlign:"center"},
     divider:{height:StyleSheet.hairlineWidth,backgroundColor:p.border},
     search:{minHeight:size.target,flexDirection:"row",alignItems:"center",gap:x.xs,paddingHorizontal:x.sm,borderRadius:r.lg},
     input:{...type.body,color:p.textPrimary,flex:1,minHeight:size.target,paddingVertical:x.xs},
