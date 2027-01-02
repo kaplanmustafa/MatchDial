@@ -46,6 +46,7 @@
     "plugins": [
       "expo-localization",
       "@bacons/apple-targets",
+      "./plugins/withLocalNotificationsOnly",
       "expo-notifications",
       [
         "expo-calendar",
