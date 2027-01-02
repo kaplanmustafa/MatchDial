@@ -71,15 +71,6 @@
                       "group.com.kaplanmustafa.matchdial"
                     ]
                   }
-                },
-                {
-                  "bundleIdentifier": "com.kaplanmustafa.matchdial.widget",
-                  "targetName": "MatchDialWidget",
-                  "entitlements": {
-                    "com.apple.security.application-groups": [
-                      "group.com.kaplanmustafa.matchdial"
-                    ]
-                  }
                 }
               ]
             }
