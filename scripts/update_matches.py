@@ -2,13 +2,8 @@
 """MatchDial otomatik fikstür & yayın kanalı güncelleyici.
 
 Harici paket gerektirmez (sadece Python standart kütüphanesi).
-Veri önceliği (tümü ücretsiz):
-1. API_FOOTBALL_KEY varsa -> API-Football (ücretsiz planda 2026-2027 kısıtlıysa otomatik atlanır)
-2. ESPN açık fikstür JSON API -> Süper Lig + UCL + UEL + UECL (anahtar gerekmez, güncel 2026-2027)
-3. TheSportsDB Türkiye Kupası (4960) -> Ziraat Türkiye Kupası maçları ESPN listesine eklenir
-4. Opsiyonel data/manual_matches.json -> Süper Kupa gibi özel kupa maçları korunarak eklenir
-5. FOOTBALL_DATA_API_KEY varsa -> football-data.org (Şampiyonlar Ligi)
-6. Hiçbiri veri döndürmezse -> TheSportsDB ücretsiz açık uç noktası (yedek)
+Kaynaklar lig bazında birleştirilir: API-Football, ESPN, TFF, UEFA, TheSportsDB,
+football-data.org ve resmi fikstür anlık görüntüsü. Kesintilerde geçerli eski kayıtlar korunur.
 """
 
 import http.client
@@ -21,6 +16,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from official_fixtures import fetch_official, make_match, team_key
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = ROOT / "data" / "matches.json"
@@ -66,7 +62,7 @@ TURKISH_TEAMS_KEYWORDS = (
     "gençlerbirliği", "genclerbirligi", "amed", "erzurumspor", "çorum", "corum",
 )
 
-USER_AGENT = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
+USER_AGENT = "MatchDial fixture updater/1.0"
 
 
 def slugify(name: str) -> str:
@@ -182,33 +178,38 @@ def _parse_iso(value: str) -> datetime | None:
         return None
 
 
-def filter_and_dedupe(matches: list[dict]) -> list[dict]:
-    now_ts = datetime.now(timezone.utc).timestamp()
-    cutoff = now_ts - 2 * 3600
-    recent_finished_cutoff = now_ts - 18 * 3600
-    seen: set[tuple[str, str, str]] = set()
+def filter_and_dedupe(matches: list[dict], now: datetime | None = None) -> list[dict]:
+    """Inputs are in source-priority order; keep one fixture per league/team pair/date window."""
+    now = now or datetime.now(timezone.utc)
     cleaned: list[dict] = []
-    for m in sorted(matches, key=lambda x: x.get("kickoffUTC", "")):
-        dt = _parse_iso(m.get("kickoffUTC", ""))
-        st = (m.get("status") or "scheduled").lower()
-        if dt:
-            ts = dt.timestamp()
-            if st == "live":
-                pass
-            elif st == "finished" and ts >= recent_finished_cutoff:
-                pass
-            elif ts < cutoff:
-                continue
-        sig = (
-            m.get("homeTeam", {}).get("id", ""),
-            m.get("awayTeam", {}).get("id", ""),
-            m.get("kickoffUTC", "")[:13],
-        )
-        if sig in seen:
+    by_pair: dict[tuple[str, str, str], list[tuple[datetime, int]]] = {}
+    for raw in matches:
+        dt = _parse_iso(raw.get("kickoffUTC", ""))
+        if dt is None or dt.tzinfo is None:
             continue
-        seen.add(sig)
-        cleaned.append(m)
-    return cleaned
+        dt = dt.astimezone(timezone.utc)
+        st = (raw.get("status") or "scheduled").lower()
+        cutoff = now - timedelta(hours=18 if st == "finished" else 4 if st == "live" else 2)
+        if dt < cutoff or dt > now + timedelta(days=60):
+            continue
+        h, a = raw.get("homeTeam", {}), raw.get("awayTeam", {})
+        if not h.get("name") or not a.get("name"):
+            continue
+        key = (raw.get("league", ""), team_key(h["name"]), team_key(a["name"]))
+        if key[1] == key[2]:
+            continue
+        prior = next((i for date, i in by_pair.get(key, []) if abs((date-dt).total_seconds()) <= 7*86400), None)
+        if prior is not None:
+            old = cleaned[prior]
+            # A result/live score from another source must not be overwritten by a schedule listing.
+            if old.get("status") == "scheduled" and st in ("live", "finished"):
+                cleaned[prior] = {**old, **raw, "id":old["id"]}
+            continue
+        item = dict(raw)
+        item["kickoffUTC"] = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+        by_pair.setdefault(key, []).append((dt, len(cleaned)))
+        cleaned.append(item)
+    return sorted(cleaned, key=lambda m: m["kickoffUTC"])
 
 
 def http_get_json(url: str, headers: dict | None = None, retries: int = 2) -> dict:
@@ -222,6 +223,8 @@ def http_get_json(url: str, headers: dict | None = None, retries: int = 2) -> di
             with urllib.request.urlopen(req, timeout=15) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
+            if isinstance(exc, urllib.error.HTTPError) and exc.code in (401, 403, 429):
+                raise
             last_exc = exc
             if attempt < retries:
                 time.sleep(0.8 * (attempt + 1))
@@ -319,11 +322,13 @@ def fetch_espn_fixtures(overrides: dict) -> list[dict]:
                     for c in cal
                     if isinstance(c, str) and c[:10] >= today_iso
                 ]
-                dates_to_check = upcoming_dates[:20]
+                dates_to_check = upcoming_dates[:40]
             except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
                 print(f"ESPN takvim hatası ({league_key}): {exc}", file=sys.stderr)
+                if isinstance(exc, urllib.error.HTTPError) and exc.code in (401, 403, 429):
+                    return matches
             if not dates_to_check:
-                dates_to_check = [(now + timedelta(days=d)).strftime("%Y%m%d") for d in range(0, 26)]
+                dates_to_check = [(now + timedelta(days=d)).strftime("%Y%m%d") for d in range(0, 31)]
         elif league_key == "champions_league":
             dates_to_check = [
                 (now + timedelta(days=d)).strftime("%Y%m%d")
@@ -344,11 +349,8 @@ def fetch_espn_fixtures(overrides: dict) -> list[dict]:
                 league_matches.extend(_parse_espn_events(payload, league_key, overrides))
             except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
                 print(f"ESPN hatası ({league_key}/{ds}): {exc}", file=sys.stderr)
-
-        if league_key != "super_lig" and len(league_matches) > 36:
-            tr_games = [m for m in league_matches if _has_turkish_team(m)]
-            eu_games = [m for m in league_matches if not _has_turkish_team(m)]
-            league_matches = tr_games + eu_games[: max(0, 36 - len(tr_games))]
+                if isinstance(exc, urllib.error.HTTPError) and exc.code in (401, 403, 429):
+                    return matches + league_matches
 
         print(f"ESPN ({league_key}): {len(league_matches)} maç alındı.")
         matches.extend(league_matches)
@@ -496,8 +498,8 @@ def fetch_thesportsdb_league(league_key: str, league_id: str, overrides: dict) -
         home_name = (ev.get("strHomeTeam") or "").strip()
         away_name = (ev.get("strAwayTeam") or "").strip()
         date_str = (ev.get("dateEvent") or "").strip()
-        time_str = (ev.get("strTime") or "17:00:00").strip()[:8]
-        if not (home_name and away_name and date_str):
+        time_str = (ev.get("strTime") or "").strip()[:8]
+        if not (home_name and away_name and date_str and time_str):
             continue
         if len(time_str) == 5:
             time_str = f"{time_str}:00"
@@ -558,14 +560,8 @@ def fetch_api_football(api_key: str, overrides: dict) -> list[dict]:
     date_to = (now + timedelta(days=30)).strftime("%Y-%m-%d")
 
     for league_key, league_id in API_FOOTBALL_LEAGUES.items():
-        url_next = f"https://v3.football.api-sports.io/fixtures?league={league_id}&season={season}&next=15"
+        url_next = f"https://v3.football.api-sports.io/fixtures?league={league_id}&season={season}&from={date_from}&to={date_to}"
         rows = _api_football_call(url_next, headers, f"{league_key}/next")
-        if not rows:
-            url_range = (
-                f"https://v3.football.api-sports.io/fixtures"
-                f"?league={league_id}&season={season}&from={date_from}&to={date_to}"
-            )
-            rows = _api_football_call(url_range, headers, f"{league_key}/range")
 
         for row in rows:
             fix = row.get("fixture") or {}
@@ -643,66 +639,43 @@ def main() -> int:
     api_fb_key = os.environ.get("API_FOOTBALL_KEY", "").strip()
     fd_key = os.environ.get("FOOTBALL_DATA_API_KEY", "").strip()
 
-    matches: list[dict] = []
-    source_note = ""
-
-    if api_fb_key:
-        matches = fetch_api_football(api_fb_key, overrides)
-        if matches:
-            source_note = "API-Football (gerçek fikstür) + Türkiye yayıncı kuralları"
-
-    if not matches:
-        espn = fetch_espn_fixtures(overrides)
-        if espn:
-            matches = espn
-            source_note = "ESPN açık fikstür (2026-2027) + Türkiye yayıncı kuralları"
-
-    if not matches:
-        tsdb = fetch_thesportsdb(overrides)
-        if tsdb:
-            matches = tsdb
-            source_note = "TheSportsDB açık fikstür + Türkiye yayıncı kuralları"
-    else:
-        # Ziraat Türkiye Kupası (4960) maçlarını da ücretsiz ekle
-        ztk = fetch_thesportsdb_league("turkish_cup", "4960", overrides)
-        if ztk:
-            matches.extend(ztk)
-            source_note += " + Ziraat Türkiye Kupası"
-
-    if fd_key:
-        try:
-            cl = fetch_football_data_cl(fd_key, overrides)
-            if cl:
-                matches = [m for m in matches if m.get("league") != "champions_league"] + cl
-                source_note = (source_note + " + football-data.org (UCL)").strip(" +")
-        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
-            print(f"football-data.org hatası: {exc}", file=sys.stderr)
-
-    manual = load_manual_matches(overrides)
-    if manual:
-        matches.extend(manual)
-        source_note += " + özel kupa maçları"
-
-    if not matches:
-        print("Hiçbir kaynaktan yeni maç alınamadı; mevcut data/matches.json korundu.")
-        return 0
-
+    now = datetime.now(timezone.utc)
     existing_data = load_existing_data()
     existing_matches = existing_data.get("matches") if isinstance(existing_data.get("matches"), list) else []
     existing_recent = existing_data.get("recentResults") if isinstance(existing_data.get("recentResults"), dict) else {}
     existing_standings = existing_data.get("standings") if isinstance(existing_data.get("standings"), dict) else {}
+    matches: list[dict] = []
+    sources: list[str] = []
 
-    matches = filter_and_dedupe(matches)
+    def add(label, values):
+        if values:
+            matches.extend(values)
+            sources.append(label)
+            print(f"{label}: {len(values)} kayıt")
+
+    add("Manuel kupa", load_manual_matches(overrides))
+    if api_fb_key:
+        add("API-Football", fetch_api_football(api_fb_key, overrides))
+    add("ESPN", fetch_espn_fixtures(overrides))
+    official_rows, fallback_rows = fetch_official(now)
+    add("TFF/UEFA resmi fikstür", [make_match(row, short_code, apply_channel, overrides) for row in official_rows])
+    if fd_key:
+        try:
+            add("football-data.org", fetch_football_data_cl(fd_key, overrides))
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
+            print(f"football-data.org hatası: {exc}", file=sys.stderr)
+    add("TheSportsDB", fetch_thesportsdb(overrides))
+    # Verified snapshot is lower priority than any fresh source. Keep prior upcoming records
+    # even when a provider returns a partial feed. Expired entries are removed.
+    add("Önceki geçerli kayıtlar", existing_matches)
+    add("Doğrulanmış resmi fikstür (2027-01-02)", [make_match(row, short_code, apply_channel, overrides) for row in fallback_rows])
+    matches = filter_and_dedupe(matches, now)
     if not matches:
-        print("Filtreleme sonrası güncel maç kalmadı; mevcut data/matches.json korundu.")
-        return 0
-
-    # Geçici ESPN kesintisinde geniş fikstürün birkaç yedek maçla ezilmesini engelle
-    if len(existing_matches) >= 30 and len(matches) < 20:
-        print(f"Uyarı: Yeni fikstür çok küçük ({len(matches)} maç); mevcut {len(existing_matches)} maç korundu.")
-        merged = existing_matches + (manual if manual else [])
-        matches = filter_and_dedupe(merged) or existing_matches
-        source_note = existing_data.get("sourceNote") or source_note
+        print("Güncel maç alınamadı; mevcut data/matches.json korundu.", file=sys.stderr)
+        return 1
+    source_note = " + ".join(sources)
+    for league in sorted({m["league"] for m in matches}):
+        print(f"Fikstür kapsamı {league}: {sum(m['league']==league for m in matches)}")
 
     recent_results = fetch_espn_recent_results(overrides)
     if not recent_results and existing_recent:
