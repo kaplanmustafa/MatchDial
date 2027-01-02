@@ -4,7 +4,7 @@ import {sanitizeWatchBrand,watchMatchTitle,watchReminderBody} from "../src/utils
 import {sanitizeHomePreferences,homeMatches,shortcutRoute} from "../src/utils/homePreferences.ts";
 const match={homeTeam:{name:"Galatasaray",shortName:"GS"},awayTeam:{name:"Fenerbahçe",shortName:"FB"},league:"super_lig",kickoffUTC:"2027-01-05T17:00:00Z",channel:"beIN Sports"};
 test("watch reminder contains brief teams, Turkey kickoff time and real channel",()=>{
- assert.equal(watchMatchTitle(match),"GS – FB");
+ assert.equal(watchMatchTitle(match),"MatchDial · GS – FB");
  const result=watchReminderBody(match,"tr","1 saat kaldı");
  assert.match(result,/20:00/);assert.match(result,/beIN Sports/);assert.match(result,/1 saat kaldı/);
  assert.equal(sanitizeWatchBrand("huawei"),"huawei");assert.equal(sanitizeWatchBrand("unknown"),"other");
